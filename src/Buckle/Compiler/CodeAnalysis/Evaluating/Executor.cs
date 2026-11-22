@@ -164,6 +164,7 @@ internal sealed partial class Executor : ModuleBuilder {
             GraphicsHandler = new GraphicsHandler(null, false, false);
 
         var mainMethod = GetEntryPoint();
+        Debug.Assert(mainMethod is not null);
 
         if (_graphicsEnabled && _graphicsInitialized && _program.updatePoint is not null) {
             var updateMethod = _programType.GetMethod(
@@ -261,9 +262,8 @@ internal sealed partial class Executor : ModuleBuilder {
     private MethodInfo GetEntryPointCore(string name) {
         return _programType.GetMethod(
             name,
-            _programNamedType.isStatic
-                ? BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static
-                : BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance
+            // TODO Check whether program is instance or static?
+            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance
         );
     }
 

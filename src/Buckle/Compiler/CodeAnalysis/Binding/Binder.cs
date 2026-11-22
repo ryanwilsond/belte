@@ -3513,8 +3513,31 @@ internal partial class Binder {
         ExpressionSyntax whenFalse,
         BelteDiagnosticQueue diagnostics) {
         var condition = BindBooleanExpression(node.left, diagnostics);
+
+        if (ConditionGuaranteesNullIsCaptured(condition, true, out var consequenceSymbols)) {
+            foreach (var symbol in consequenceSymbols)
+                AddNullAssertFact(symbol);
+        }
+
         var trueExpr = BindValue(whenTrue, diagnostics, BindValueKind.RValue);
+
+        if (!consequenceSymbols.IsDefault) {
+            foreach (var symbol in consequenceSymbols)
+                RemoveNullAssertFact(symbol);
+        }
+
+        if (ConditionGuaranteesNullIsCaptured(condition, false, out var alternativeSymbols)) {
+            foreach (var symbol in alternativeSymbols)
+                AddNullAssertFact(symbol);
+        }
+
         var falseExpr = BindValue(whenFalse, diagnostics, BindValueKind.RValue);
+
+        if (!alternativeSymbols.IsDefault) {
+            foreach (var symbol in alternativeSymbols)
+                RemoveNullAssertFact(symbol);
+        }
+
         ConstantValue constantValue = null;
         var bestType = BestTypeInferrer.InferBestTypeForConditionalOperator(
             trueExpr,

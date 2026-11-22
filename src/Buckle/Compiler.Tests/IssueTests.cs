@@ -5199,4 +5199,17 @@ public sealed class IssueTests {
 
         AssertDiagnostics(text, diagnostics, _writer);
     }
+
+    [Fact]
+    public void NullAssert_SeesThroughTernary() {
+        var text = @"
+            int? a = 3;
+            int b = a is null ? 10 : Func(a);
+            return b;
+
+            int Func(int p) { return p; }
+        ";
+
+        AssertValue(text, 3);
+    }
 }

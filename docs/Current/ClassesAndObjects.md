@@ -1933,8 +1933,12 @@ As seen in the above example, classes can be forwarded by using `forward static`
 ```belte
 namespace A {
   forward D = C;
+  forward M = C.M1;
 
-  public class C { }
+  public class C {
+    public static void M1() { }
+    public static void M1(int p) { }
+  }
 }
 
 namespace P {
@@ -1943,9 +1947,11 @@ namespace P {
   public static class Program {
     public static void Main() {
       var a = new D();
+      M();
+      M(10);
     }
   }
 }
 ```
 
-The above example shows forwarding an alias.
+The above example shows forwarding aliases.
