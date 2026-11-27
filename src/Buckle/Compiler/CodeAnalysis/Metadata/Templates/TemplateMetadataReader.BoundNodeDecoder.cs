@@ -727,17 +727,27 @@ internal sealed partial class TemplateMetadataReader {
                 argumentsBuilder.Add(ReadExpression());
 
             var argumentRefKindCount = _reader.ReadUInt16();
-            var argumentRefKindBuilder = ArrayBuilder<RefKind>.GetInstance(argumentRefKindCount);
+            ImmutableArray<RefKind> argumentRefKinds;
 
-            for (var i = 0; i < argumentRefKindCount; i++)
-                argumentRefKindBuilder.Add((RefKind)_reader.ReadByte());
+            if (argumentRefKindCount == 0) {
+                argumentRefKinds = default;
+            } else {
+                var argumentRefKindBuilder = ArrayBuilder<RefKind>.GetInstance(argumentRefKindCount);
+
+                for (var i = 0; i < argumentRefKindCount; i++)
+                    argumentRefKindBuilder.Add((RefKind)_reader.ReadByte());
+
+                argumentRefKinds = argumentRefKindBuilder.ToImmutableAndFree();
+            }
+
+            Debug.Assert(argumentRefKinds.IsDefault || argumentRefKinds.Length == argumentsBuilder.Count);
 
             return new BoundCallExpression(
                 null,
                 receiver,
                 method,
                 argumentsBuilder.ToImmutableAndFree(),
-                argumentRefKindBuilder.ToImmutableAndFree(),
+                argumentRefKinds,
                 default,
                 default,
                 type

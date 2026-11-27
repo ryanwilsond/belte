@@ -516,7 +516,8 @@ public static class SymbolDisplay {
             needSpace = true;
         }
 
-        if ((format.parameterOptions & SymbolDisplayParameterOptions.IncludeName) != 0) {
+        if ((format.parameterOptions & SymbolDisplayParameterOptions.IncludeName) != 0 &&
+            !string.IsNullOrEmpty(parameter.name)) {
             if (needSpace)
                 text.Write(CreateSpace());
 

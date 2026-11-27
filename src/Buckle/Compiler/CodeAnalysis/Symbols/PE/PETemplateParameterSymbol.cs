@@ -26,6 +26,7 @@ internal sealed class PETemplateParameterSymbol : TemplateParameterSymbol {
     private ThreeState _lazyHasIsUnmanagedConstraint;
     private TypeParameterBounds _lazyBounds = TypeParameterBounds.Unset;
     private ImmutableArray<TypeWithAnnotations> _lazyDeclaredConstraintTypes;
+    private ImmutableArray<MethodSymbol> _lazyDeclaredConstraintMethods;
 
     internal PETemplateParameterSymbol(
         PEModuleSymbol moduleSymbol,
@@ -285,6 +286,29 @@ internal sealed class PETemplateParameterSymbol : TemplateParameterSymbol {
         return _lazyDeclaredConstraintTypes;
     }
 
+    private ImmutableArray<MethodSymbol> GetDeclaredConstraintMethods(
+        ConsList<PETemplateParameterSymbol> inProgress) {
+        if (_lazyDeclaredConstraintMethods.IsDefault) {
+            if (containingModule.containingAssembly.templateMetadataReader
+                .GetLinkedSymbol(_containingSymbol) is not ISymbolWithTemplates linkedSymbol) {
+                ImmutableInterlocked.InterlockedCompareExchange(ref _lazyDeclaredConstraintMethods, [], default);
+                return _lazyDeclaredConstraintMethods;
+            }
+
+            var constraintMethods = ((PETemplateType.MetadataTemplateParameterSymbol)linkedSymbol
+                .templateParameters[ordinal])
+                .constraintMethods;
+
+            ImmutableInterlocked.InterlockedCompareExchange(
+                ref _lazyDeclaredConstraintMethods,
+                constraintMethods,
+                default
+            );
+        }
+
+        return _lazyDeclaredConstraintMethods;
+    }
+
     private MetadataDecoder GetDecoder(PEModuleSymbol moduleSymbol) {
         var tokenDecoder = _containingSymbol.kind == SymbolKind.Method
             ? new MetadataDecoder(moduleSymbol, (PEMethodSymbol)_containingSymbol)
@@ -384,7 +408,7 @@ internal sealed class PETemplateParameterSymbol : TemplateParameterSymbol {
     private TypeParameterBounds GetBounds(ConsList<TemplateParameterSymbol> inProgress) {
         if (_lazyBounds == TypeParameterBounds.Unset) {
             var constraintTypes = GetDeclaredConstraintTypes(ConsList<PETemplateParameterSymbol>.Empty);
-            var constraintMethods = ImmutableArray<MethodSymbol>.Empty; // TODO Template metadata
+            var constraintMethods = GetDeclaredConstraintMethods(ConsList<PETemplateParameterSymbol>.Empty);
             var diagnostics = BelteDiagnosticQueue.GetInstance();
 
             var inherited = (_containingSymbol.kind == SymbolKind.Method) &&

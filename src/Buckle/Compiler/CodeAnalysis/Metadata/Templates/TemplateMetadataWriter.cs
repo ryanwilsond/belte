@@ -49,7 +49,6 @@ Type Table  (this describes unconstructed types only)
             4       Namespace Name Size
             ...     Namespace Name
             4       Assembly Index
-            1       IsNested
             4       Containing Type Index
 
 Method Table
@@ -66,6 +65,7 @@ Method Table
             4       Containing Type Entry Index
             4       Method Attributes
             2       Flags
+            1       Calling Convention
             2       Template Parameter Count
             ...     Template Parameters
             1       Return Flags
@@ -93,6 +93,8 @@ Method Table
             ...     Custom Attributes
             2       Constraint Type Count
             ...     Constraint Types
+            2       Constraint Method Count
+            ...     Constraint Methods
 
             :Parameter Signature Entry:
 
@@ -158,6 +160,8 @@ Type Definition Table
             ...     Custom Attributes
             2       Constraint Type Count
             ...     Constraint Types
+            2       Constraint Method Count
+            ...     Constraint Methods
 
             :Interface Entry:
 
@@ -369,6 +373,7 @@ Bound Table
 
             WriteAttributes(writer, templateParameter.GetAttributes());
             WriteConstraintTypes(writer, templateParameter);
+            WriteConstraintMethods(writer, templateParameter);
         }
 
         writer.Write((ushort)type.allInterfaces.Length);
@@ -502,6 +507,14 @@ Bound Table
             writer.Write(CreateTypeKindAndInfo(type.type));
     }
 
+    private void WriteConstraintMethods(BinaryWriter writer, TemplateParameterSymbol templateParameter) {
+        var methods = templateParameter.constraintMethods;
+        writer.Write((ushort)methods.Length);
+
+        foreach (var method in methods)
+            writer.Write(LogMethodEntryForMethod(method));
+    }
+
     private byte CreateFieldFlags(FieldSymbol field) {
         if (field.refKind != RefKind.None)
             return (byte)FieldFlags.ByRef;
@@ -622,18 +635,26 @@ Bound Table
     }
 
     private byte CreateTypeFlags(TypeSymbol type) {
+        byte flags = 0;
+
         if (type.specialType == SpecialType.Object)
-            return (byte)TypeFlags.IsObject;
+            flags |= (byte)TypeFlags.IsObject;
 
         if (type.specialType == SpecialType.Nullable)
-            return (byte)TypeFlags.IsNullable;
+            flags |= (byte)TypeFlags.IsNullable;
 
         if (type.containingAssembly is null &&
             (object)type.containingNamespace == _compilation.belteNamespace.originalDefinition) {
-            return (byte)TypeFlags.IsInMemoryLibraryType;
+            flags |= (byte)TypeFlags.IsInMemoryLibraryType;
         }
 
-        return (byte)TypeFlags.None;
+        if (type.containingSymbol is TypeSymbol containingType)
+            flags |= (byte)TypeFlags.IsNested;
+
+        if (type is NamedTypeTemplateParameterProxy)
+            flags |= (byte)TypeFlags.IsTemplateProxy;
+
+        return flags;
     }
 
     private ushort CreateMethodFlags(MethodSymbol method) {
@@ -685,7 +706,6 @@ Bound Table
             4 +                                                                 // Namespace Name Size
             (uint)(type.containingNamespace?.metadataName?.Length ?? 0) +       // Namespace Name
             4 +                                                                 // Assembly Identity Index
-            1 +                                                                 // IsNested
             4;                                                                  // Containing Type Index
 
         if (type.containingSymbol is TypeSymbol containingType)
@@ -883,6 +903,7 @@ Bound Table
         writer.Write(_typeTableIndexes[method.containingType]);
         writer.Write(GetMethodAttributes(method));
         writer.Write(CreateMethodFlags(method));
+        writer.Write((byte)method.callingConvention);
         writer.Write((ushort)method.arity);
 
         foreach (var templateParameter in method.templateParameters) {
@@ -898,6 +919,7 @@ Bound Table
 
             WriteAttributes(writer, templateParameter.GetAttributes());
             WriteConstraintTypes(writer, templateParameter);
+            WriteConstraintMethods(writer, templateParameter);
         }
 
         writer.Write(CreateReturnFlags(method));
@@ -1069,7 +1091,6 @@ Bound Table
                 4 +
                 (uint)(type.containingNamespace?.metadataName?.Length ?? 0) +
                 4 +
-                1 +
                 4;
 
             writer.Write(entrySize);
@@ -1096,13 +1117,10 @@ Bound Table
                 writer.Write(_assemblyTableIndexes[type.containingAssembly.identity]);
             }
 
-            if (type.containingSymbol is TypeSymbol containingType) {
-                writer.Write(true);
+            if (type.containingSymbol is TypeSymbol containingType)
                 writer.Write(_typeTableIndexes[containingType]);
-            } else {
-                writer.Write(false);
+            else
                 writer.Write((uint)0);
-            }
         }
 
         // Method Table

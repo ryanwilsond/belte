@@ -32,6 +32,13 @@ internal sealed partial class TemplateMetadataReader {
                 _enclosingContext = symbol;
             }
 
+            internal TemplateMethodDecoder GetMethodDecoder(uint index) {
+                if (index >= _metadata._methodTableCount)
+                    return null;
+
+                return _metadata._methodTable[index];
+            }
+
             internal TypeSymbol ReadTypeSymbol(byte kind, BinaryReader reader) {
                 switch (kind) {
                     case 1:

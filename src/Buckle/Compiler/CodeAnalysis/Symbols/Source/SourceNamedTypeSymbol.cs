@@ -794,7 +794,7 @@ internal sealed class SourceNamedTypeSymbol : SourceMemberContainerTypeSymbol, I
 
             _unboundConstraints = constraintsBuilder.ToImmutableAndFree();
 
-            if (results.All(clause => clause.constraintTypes.IsEmpty))
+            if (results.All(clause => clause.constraintTypes.IsEmpty && clause.constraintMethods.IsEmpty))
                 results = [];
 
             otherPartialClauses?.Free();

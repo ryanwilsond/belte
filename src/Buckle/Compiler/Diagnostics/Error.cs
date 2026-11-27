@@ -3446,7 +3446,7 @@ internal static class Error {
     }
 
     internal static BelteDiagnostic HasConstraintFailed(TextLocation location, Symbol constructed, string parameter, Symbol type, MethodSymbol method) {
-        var message = $"the type '{type}' must define the method '{method}' in order to use it as parameter '{parameter}' in the template type or method '{constructed.ToDisplayString(SymbolDisplayFormat.QualifiedNameFormat)}'";
+        var message = $"the type '{type}' must define the method '{method.ToDisplayString(SymbolDisplayFormat.CompactBoundDisplayFormat)}' in order to use it as parameter '{parameter}' in the template type or method '{constructed.ToDisplayString(SymbolDisplayFormat.QualifiedNameFormat)}'";
         return CreateError(DiagnosticCode.ERR_HasConstraintFailed, location, message);
     }
 

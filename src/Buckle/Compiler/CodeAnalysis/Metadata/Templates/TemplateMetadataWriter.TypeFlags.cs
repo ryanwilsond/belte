@@ -9,5 +9,7 @@ internal sealed partial class TemplateMetadataWriter {
         IsObject = 1 << 0,
         IsNullable = 1 << 1,
         IsInMemoryLibraryType = 1 << 2,
+        IsNested = 1 << 3,
+        IsTemplateProxy = 1 << 4,
     }
 }

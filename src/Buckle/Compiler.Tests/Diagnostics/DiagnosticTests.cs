@@ -10860,7 +10860,7 @@ var text = """"""
         ";
 
         var diagnostics = @"
-            the type 'int!' must define the method 'T.M()' in order to use it as parameter 'T' in the template type or method 'A.M<type! T>'
+            the type 'int!' must define the method 'public static const void M()' in order to use it as parameter 'T' in the template type or method 'A.M<type! T>'
         ";
 
         AssertDiagnostics(text, diagnostics, _writer);
