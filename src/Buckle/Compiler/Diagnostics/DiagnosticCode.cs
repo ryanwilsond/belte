@@ -715,6 +715,8 @@ public enum DiagnosticCode : ushort {
     ERR_BadForwardNamespace = 704,
     ERR_BadForwardStaticType = 705,
     WRN_UnnecessaryForward = 706,
+    ERR_HasConstraintMustBeOnCompileTimeType = 707,
+    ERR_HasConstraintFailed = 708,
 
     // Carving out >=9000 for unsupported errors
     UNS_IndependentCompilation = 9000,

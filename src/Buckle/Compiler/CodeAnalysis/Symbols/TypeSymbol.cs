@@ -632,7 +632,8 @@ internal abstract partial class TypeSymbol : NamespaceOrTypeSymbol, ITypeSymbol 
                     implementingTypeIsFromSomeCompilation,
                     currType,
                     out var currTypeImplicitImpl,
-                    out var currTypeCloseMismatch);
+                    out var currTypeCloseMismatch
+                );
 
                 if (currTypeImplicitImpl is not null) {
                     implicitImpl = currTypeImplicitImpl;
@@ -1225,7 +1226,7 @@ internal abstract partial class TypeSymbol : NamespaceOrTypeSymbol, ITypeSymbol 
         return interfaceType.GetExplicitImplementationForInterfaceMember(interfaceMember);
     }
 
-    private static void FindPotentialImplicitImplementationMemberDeclaredInType(
+    internal static void FindPotentialImplicitImplementationMemberDeclaredInType(
         Symbol interfaceMember,
         bool implementingTypeIsFromSomeCompilation,
         TypeSymbol currType,

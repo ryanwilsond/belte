@@ -97,14 +97,19 @@ internal sealed class SourceTemplateParameterSymbol : SourceTemplateParameterSym
         ConsList<TemplateParameterSymbol> inProgress,
         BelteDiagnosticQueue diagnostics) {
         var constraintTypes = _owner.GetTypeParameterConstraintTypes(ordinal);
+        var constraintMethods = _owner.GetTypeParameterConstraintMethods(ordinal);
 
-        if (constraintTypes.IsEmpty && GetConstraintKinds() == TypeParameterConstraintKinds.None)
+        if (constraintTypes.IsEmpty &&
+            constraintMethods.IsEmpty &&
+            GetConstraintKinds() == TypeParameterConstraintKinds.None) {
             return null;
+        }
 
         return this.ResolveBounds(
             containingAssembly.corLibrary,
             inProgress.Prepend(this),
             constraintTypes,
+            constraintMethods,
             false,
             declaringCompilation,
             diagnostics,

@@ -793,6 +793,18 @@ internal sealed partial class OverloadResolution {
             }
         }
 
+        if (!hadApplicableCandidates && type0.IsTemplateParameter()) {
+            var proxy = type0 as NamedTypeTemplateParameterProxy ??
+                new NamedTypeTemplateParameterProxy((TemplateParameterSymbol)type0);
+
+            operators.Clear();
+            GetUserDefinedUnaryOperatorsFromType(null, proxy, kind, operators);
+            results.Clear();
+
+            if (CandidateOperators(isChecked, operators, operand, results))
+                hadApplicableCandidates = true;
+        }
+
         operators.Free();
         return hadApplicableCandidates;
     }
@@ -1021,6 +1033,18 @@ internal sealed partial class OverloadResolution {
                 hadApplicableCandidates = true;
                 break;
             }
+        }
+
+        if (!hadApplicableCandidates && type0.IsTemplateParameter()) {
+            var proxy = type0 as NamedTypeTemplateParameterProxy ??
+                new NamedTypeTemplateParameterProxy((TemplateParameterSymbol)type0);
+
+            operators.Clear();
+            GetUserDefinedBinaryOperatorsFromType(null, proxy, kind, operators);
+            results.Clear();
+
+            if (CandidateOperators(isChecked, operators, left, right, results))
+                hadApplicableCandidates = true;
         }
 
         operators.Free();

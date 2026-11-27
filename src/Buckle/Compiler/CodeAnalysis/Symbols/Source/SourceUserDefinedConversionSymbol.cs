@@ -11,7 +11,7 @@ internal sealed class SourceUserDefinedConversionSymbol : SourceUserDefinedOpera
 
     private SourceUserDefinedConversionSymbol(
         MethodKind methodKind,
-        SourceMemberContainerTypeSymbol containingType,
+        NamedTypeSymbol containingType,
         TypeSymbol explicitInterfaceType,
         string name,
         ConversionDeclarationSyntax syntax,
@@ -46,7 +46,7 @@ internal sealed class SourceUserDefinedConversionSymbol : SourceUserDefinedOpera
     private protected override TextLocation _returnTypeLocation => GetSyntax().type.location;
 
     internal static SourceUserDefinedConversionSymbol CreateUserDefinedConversionSymbol(
-        SourceMemberContainerTypeSymbol containingType,
+        NamedTypeSymbol containingType,
         Binder bodyBinder,
         ConversionDeclarationSyntax syntax,
         BelteDiagnosticQueue diagnostics) {
@@ -103,6 +103,10 @@ internal sealed class SourceUserDefinedConversionSymbol : SourceUserDefinedOpera
 
     internal override ImmutableArray<ImmutableArray<TypeWithAnnotations>> GetTypeParameterConstraintTypes() {
         return GetTypeParameterConstraintTypesCore(ref _templateParameterInfo, GetSyntax());
+    }
+
+    internal sealed override ImmutableArray<ImmutableArray<MethodSymbol>> GetTypeParameterConstraintMethods() {
+        return GetTypeParameterConstraintMethodsCore(ref _templateParameterInfo, GetSyntax());
     }
 
     internal override ImmutableArray<TypeParameterConstraintKinds> GetTypeParameterConstraintKinds() {

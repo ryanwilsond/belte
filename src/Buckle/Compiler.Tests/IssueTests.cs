@@ -5212,4 +5212,104 @@ public sealed class IssueTests {
 
         AssertValue(text, 3);
     }
+
+    [Fact]
+    public void HasConstraint_OrdinaryStaticMethod() {
+        var text = @"
+            class A {
+                public static int M<type $T>() where { T has static int M(); } {
+                    return T.M();
+                }
+            }
+            class H {
+                public static int M() {
+                    return 10;
+                }
+            }
+            return A.M<H>();
+        ";
+
+        AssertValue(text, 10);
+    }
+
+    [Fact]
+    public void HasConstraint_OrdinaryInstanceMethod() {
+        var text = @"
+            class A {
+                public static int M<type $T>(T p) where { T has int M(); T is notnull; } {
+                    return p.M();
+                }
+            }
+            class H {
+                public int M() {
+                    return 10;
+                }
+            }
+            return A.M<H>(new());
+        ";
+
+        AssertValue(text, 10);
+    }
+
+    [Fact]
+    public void HasConstraint_Constructor() {
+        var text = @"
+            class A {
+                public static T M<type $T>(int p) where { T has constructor(int a); T is notnull; } {
+                    return new T(p);
+                }
+            }
+            class H {
+                public const int p;
+                public constructor(int p) {
+                    this.p = p;
+                }
+            }
+            return A.M<H>(10).p;
+        ";
+
+        AssertValue(text, 10);
+    }
+
+    [Fact]
+    public void HasConstraint_Operator() {
+        var text = @"
+            class A {
+                public static T M<type $T>(T a, T b) where { T has static T operator+(T a, T b); T is notnull; } {
+                    return a + b;
+                }
+            }
+            class H {
+                public const int p;
+                public constructor(int p) {
+                    this.p = p;
+                }
+                public static H operator+(H left, H right) {
+                    return new (left.p + right.p);
+                }
+            }
+            return A.M<H>(new(10), new(15)).p;
+        ";
+
+        AssertValue(text, 25);
+    }
+
+    [Fact]
+    public void HasConstraint_Conversion() {
+        var text = @"
+            class A {
+                public static int M<type $T>(T p) where { T has static explicit operator int(T); T is notnull; } {
+                    return (int)p;
+                }
+            }
+            class H {
+                public static explicit operator int(H h) {
+                    return 10;
+                }
+            }
+            return A.M<H>(new());
+        ";
+
+        AssertValue(text, 10);
+    }
 }

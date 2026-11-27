@@ -4,30 +4,18 @@ Belte in its current state is largely similar to C#, but many ambitious divergin
 (near-ish) future. This document goes over some of the planned features as well as smaller features needed before taking
 them on. This includes features present in C# that aren't in Belte yet.
 
-- [0.1](#01-properties) Properties
-- [0.2](#02-lambdas) Lambdas
-- [0.3](#03-verse-style-concurrencyasync) Verse-Style Concurrency/Async
-  - [0.3.1](#031-sync) `sync`
-    - [0.3.1.1](#0311-async-and-suspend) `async` and `suspend`
-  - [0.3.2](#032-race) `race`
-    - [0.3.2.1](#0321-cancel) `cancel`
-  - [0.3.3](#033-branch) `branch`
-  - [0.3.4](#034-spawn) `spawn`
-  - [0.3.5](#035-lock) `lock`
-- [0.4](#04-lsp) LSP
-- [0.5](#05-has-constraints) Has Constraints
+- [0.1](#01-lambdas) Lambdas
+- [0.2](#02-verse-style-concurrencyasync) Verse-Style Concurrency/Async
+  - [0.2.1](#021-sync) `sync`
+    - [0.2.1.1](#0211-async-and-suspend) `async` and `suspend`
+  - [0.2.2](#022-race) `race`
+    - [0.2.2.1](#0221-cancel) `cancel`
+  - [0.2.3](#023-branch) `branch`
+  - [0.2.4](#024-spawn) `spawn`
+  - [0.2.5](#025-lock) `lock`
+- [0.3](#03-lsp) LSP
 
-## 0.1 Properties
-
-C# style properties in every way, except adding a keyword to visually distinguish them from fields more clearly:
-
-```belte
-class A {
-  public property int myProperty { get; set; }
-}
-```
-
-## 0.2 Lambdas
+## 0.1 Lambdas
 
 Multiple levels of conciseness for different circumstances. Lambdas would create closures.
 
@@ -48,12 +36,12 @@ var squareFunc = x => x * x; // What is the type of x?
 var squareFunc = int(int x) => x * x; // Gives enough information to deduce the type of squareFunc as `int(int)`
 ```
 
-## 0.3 Verse-Style Concurrency/Async
+## 0.2 Verse-Style Concurrency/Async
 
 Unreal 6 comes with a new scripting language called "Verse". I believe its approach to concurrency/async code execution
 is much cleaner that C#'s design.
 
-### 0.3.1 `sync`
+### 0.2.1 `sync`
 
 A `sync` block is a list of operations that run concurrently (this means shared state must be thread-safe or locked,
 and the order in which operations finish is nondeterministic). In its most verbose form, each nested block indicates a
@@ -95,7 +83,7 @@ var (result1, result2) = sync {
 }
 ```
 
-#### 0.3.1.1 `async` and `suspend`
+#### 0.2.1.1 `async` and `suspend`
 
 An operation in a `sync` block can be any ordinary code, but `async` code is also supported. A block marked `async`
 supports suspending that task in a non-blocking way.
@@ -123,7 +111,7 @@ var (result1, result2) = sync {
 }
 ```
 
-### 0.3.2 `race`
+### 0.2.2 `race`
 
 The `race` block executes a list of `cancellable` methods and returns the result of the first one that succeeds
 (non-except):
@@ -151,7 +139,7 @@ cancellable int MyMethod() {
 }
 ```
 
-#### 0.3.2.1 `cancel`
+#### 0.2.2.1 `cancel`
 
 To forcibly make an async method cancel and fail in a race, a `cancel` statement can be used.
 
@@ -171,7 +159,7 @@ cancellable int SomeMethod1() {
 }
 ```
 
-### 0.3.3 `branch`
+### 0.2.3 `branch`
 
 The `branch` block runs code in the background while continuing execution immediately past the block. The block is
 awaited at scope exit:
@@ -193,7 +181,7 @@ int MyMethod() {
 
 The branch task cannot be cancelled. To do that, a [`spawn`](#034-spawn) expression should be used instead.
 
-### 0.3.4 `spawn`
+### 0.2.4 `spawn`
 
 The `spawn` expression creates and starts a task. It can be managed or let free (which should only be done in rare
 circumstances). A captured task must be a `cancellable` method. Tasks support `.Cancel()` and `.Await()`.
@@ -212,7 +200,7 @@ void MyMethod() {
 } // task keeps running even after `MyMethod` returns
 ```
 
-### 0.3.5 `lock`
+### 0.2.5 `lock`
 
 Many structures are not concurrency-safe. In such a case, a `lock` can be used to ensure only the task with the lock is
 reading or writing the captured value:
@@ -223,19 +211,7 @@ lock (myList) {
 }
 ```
 
-## 0.4 LSP
+## 0.3 LSP
 
 A Language Server Protocol would massively boost ergonomics by offering intellisense to code editors. This requires a
 semantic model which is a large undertaking. This change is mostly behind the scenes, but know its coming (eventually)!
-
-## 0.5 Has Constraints
-
-An alternative to interfaces. Instead of using virtual dispatch at runtime, `has` constraints would allow static
-duck-typing at compile-time which improves performance. The main complication is integrating this with the .NET runtime,
-which is currently unsolved.
-
-```belte
-void M<type T>(T param) where { T has void SomeMethod(int); } {
-  param.SomeMethod(10);
-}
-```

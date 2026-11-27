@@ -3440,6 +3440,16 @@ internal static class Error {
         return CreateError(DiagnosticCode.ERR_BadForwardStaticType, location, message);
     }
 
+    internal static BelteDiagnostic HasConstraintMustBeOnCompileTimeType(TextLocation location) {
+        var message = $"'has' method constraints must be on compile-time type template parameters";
+        return CreateError(DiagnosticCode.ERR_HasConstraintMustBeOnCompileTimeType, location, message);
+    }
+
+    internal static BelteDiagnostic HasConstraintFailed(TextLocation location, Symbol constructed, string parameter, Symbol type, MethodSymbol method) {
+        var message = $"the type '{type}' must define the method '{method}' in order to use it as parameter '{parameter}' in the template type or method '{constructed.ToDisplayString(SymbolDisplayFormat.QualifiedNameFormat)}'";
+        return CreateError(DiagnosticCode.ERR_HasConstraintFailed, location, message);
+    }
+
     private static DiagnosticInfo ErrorInfo(DiagnosticCode code) {
         return new DiagnosticInfo((int)code, "BU", DiagnosticSeverity.Error);
     }

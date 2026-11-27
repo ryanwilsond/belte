@@ -215,6 +215,11 @@ internal sealed class SourceNamedTypeSymbol : SourceMemberContainerTypeSymbol, I
         return (constraintTypes.Length > 0) ? constraintTypes[ordinal] : [];
     }
 
+    internal ImmutableArray<MethodSymbol> GetTypeParameterConstraintMethods(int ordinal) {
+        var constraintMethods = GetTypeParameterConstraintMethods();
+        return (constraintMethods.Length > 0) ? constraintMethods[ordinal] : [];
+    }
+
     internal TypeParameterConstraintKinds GetTypeParameterConstraintKinds(int ordinal) {
         var constraintKinds = GetTypeParameterConstraintKinds();
         return (constraintKinds.Length > 0) ? constraintKinds[ordinal] : TypeParameterConstraintKinds.None;
@@ -701,10 +706,16 @@ internal sealed class SourceNamedTypeSymbol : SourceMemberContainerTypeSymbol, I
             GetTypeParameterConstraintKinds();
 
             var diagnostics = BelteDiagnosticQueue.GetInstance();
+            var (types, methods) = MakeTypeParameterConstraintTypesAndMethods(diagnostics);
 
             if (ImmutableInterlocked.InterlockedInitialize(
                 ref _templateParameterInfo.lazyTypeParameterConstraintTypes,
-                MakeTypeParameterConstraintTypes(diagnostics))) {
+                types)) {
+                ImmutableInterlocked.InterlockedInitialize(
+                    ref _templateParameterInfo.lazyTypeParameterConstraintMethods,
+                    methods
+                );
+
                 AddDeclarationDiagnostics(diagnostics);
             }
 
@@ -712,6 +723,11 @@ internal sealed class SourceNamedTypeSymbol : SourceMemberContainerTypeSymbol, I
         }
 
         return _templateParameterInfo.lazyTypeParameterConstraintTypes;
+    }
+
+    private ImmutableArray<ImmutableArray<MethodSymbol>> GetTypeParameterConstraintMethods() {
+        _ = GetTypeParameterConstraintTypes();
+        return _templateParameterInfo.lazyTypeParameterConstraintMethods;
     }
 
     private ImmutableArray<TypeParameterConstraintKinds> GetTypeParameterConstraintKinds() {
@@ -724,7 +740,7 @@ internal sealed class SourceNamedTypeSymbol : SourceMemberContainerTypeSymbol, I
         return _templateParameterInfo.lazyTypeParameterConstraintKinds;
     }
 
-    private ImmutableArray<ImmutableArray<TypeWithAnnotations>> MakeTypeParameterConstraintTypes(
+    private (ImmutableArray<ImmutableArray<TypeWithAnnotations>>, ImmutableArray<ImmutableArray<MethodSymbol>>) MakeTypeParameterConstraintTypesAndMethods(
         BelteDiagnosticQueue diagnostics) {
         var templateParameters = this.templateParameters;
         var results = ImmutableArray<TypeParameterConstraintClause>.Empty;
@@ -784,7 +800,10 @@ internal sealed class SourceNamedTypeSymbol : SourceMemberContainerTypeSymbol, I
             otherPartialClauses?.Free();
         }
 
-        return results.SelectAsArray(clause => clause.constraintTypes);
+        return (
+            results.SelectAsArray(clause => clause.constraintTypes),
+            results.SelectAsArray(clause => clause.constraintMethods)
+        );
     }
 
     private ImmutableArray<TypeParameterConstraintKinds> MakeTypeParameterConstraintKinds() {

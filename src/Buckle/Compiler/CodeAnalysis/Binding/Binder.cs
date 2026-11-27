@@ -324,13 +324,20 @@ internal partial class Binder {
                 continue;
             }
 
-            var name = clause.extendsConstraint is not null
-                ? clause.extendsConstraint.name.identifier
-                : clause.implementsConstraint is not null
-                    ? clause.implementsConstraint.name.identifier
-                    : clause.isConstraint is not null
-                        ? clause.isConstraint.name.identifier
-                        : clause.hasConstraint.name.identifier;
+            SyntaxToken name;
+
+            if (clause.extendsConstraint is not null)
+                name = clause.extendsConstraint.name.identifier;
+            else if (clause.implementsConstraint is not null)
+                name = clause.implementsConstraint.name.identifier;
+            else if (clause.isConstraint is not null)
+                name = clause.isConstraint.name.identifier;
+            else if (clause.simpleHasConstraint is not null)
+                name = clause.simpleHasConstraint.name.identifier;
+            else if (clause.complexHasConstraint is not null)
+                name = clause.complexHasConstraint.name.identifier;
+            else
+                throw ExceptionUtilities.Unreachable();
 
             if (names.TryGetValue(name.valueText, out var ordinal)) {
                 if (syntaxNodes[ordinal] is null)
@@ -471,6 +478,7 @@ internal partial class Binder {
         BelteDiagnosticQueue diagnostics) {
         var constraints = TypeParameterConstraintKinds.None;
         var constraintTypes = ArrayBuilder<TypeWithAnnotations>.GetInstance();
+        var constraintMethods = ArrayBuilder<MethodSymbol>.GetInstance();
 
         for (int i = 0, n = constraintsSyntax.Count; i < n; i++) {
             var syntax = constraintsSyntax[i];
@@ -512,8 +520,8 @@ internal partial class Binder {
                     default:
                         throw ExceptionUtilities.UnexpectedValue(syntax.isConstraint.keyword.kind);
                 }
-            } else if (syntax.hasConstraint is not null) {
-                switch (syntax.hasConstraint.keyword.kind) {
+            } else if (syntax.simpleHasConstraint is not null) {
+                switch (syntax.simpleHasConstraint.keyword.kind) {
                     case SyntaxKind.DefaultKeyword:
                         if ((constraints & TypeParameterConstraintKinds.Default) == 0)
                             constraints |= TypeParameterConstraintKinds.Default;
@@ -531,10 +539,115 @@ internal partial class Binder {
                     default:
                         throw ExceptionUtilities.UnexpectedValue(syntax.isConstraint.keyword.kind);
                 }
+            } else if (syntax.complexHasConstraint is not null) {
+                if (!templateParameter.isCompileTimeType) {
+                    diagnostics.Push(Error.HasConstraintMustBeOnCompileTimeType(syntax.location));
+                    continue;
+                }
+
+                var method = BindHasConstraintMethod(
+                    templateParameter,
+                    syntax.complexHasConstraint.signature,
+                    diagnostics
+                );
+
+                constraintMethods.Add(method);
+            } else {
+                throw ExceptionUtilities.Unreachable();
             }
         }
 
-        return TypeParameterConstraintClause.Create(constraints, constraintTypes.ToImmutableAndFree());
+        return TypeParameterConstraintClause.Create(
+            constraints,
+            constraintTypes.ToImmutableAndFree(),
+            constraintMethods.ToImmutableAndFree()
+        );
+    }
+
+    private MethodSymbol BindHasConstraintMethod(
+        TemplateParameterSymbol templateParameter,
+        BaseMethodDeclarationSyntax syntax,
+        BelteDiagnosticQueue diagnostics) {
+        var namedProxy = new NamedTypeTemplateParameterProxy(templateParameter);
+
+        switch (syntax.kind) {
+            case SyntaxKind.MethodDeclaration: {
+                    var methodSyntax = (MethodDeclarationSyntax)syntax;
+
+                    var method = SourceOrdinaryMethodSymbol.CreateMethodSymbol(
+                        namedProxy,
+                        this,
+                        methodSyntax,
+                        diagnostics
+                    );
+
+                    // TODO Reverse and state clauses
+
+                    return method;
+                }
+            case SyntaxKind.ConstructorDeclaration: {
+                    var constructorSyntax = (ConstructorDeclarationSyntax)syntax;
+
+                    var constructor = SourceConstructorSymbol.CreateConstructorSymbol(
+                        namedProxy,
+                        constructorSyntax,
+                        diagnostics
+                    );
+
+                    return constructor;
+                }
+            case SyntaxKind.DestructorDeclaration: {
+                    var destructorSyntax = (DestructorDeclarationSyntax)syntax;
+
+                    var destructor = new SourceDestructorSymbol(namedProxy, destructorSyntax, diagnostics);
+
+                    return destructor;
+                }
+            case SyntaxKind.FinalizerDeclaration: {
+                    var finalizerSyntax = (FinalizerDeclarationSyntax)syntax;
+
+                    var finalizer = new SourceFinalizerSymbol(namedProxy, finalizerSyntax, diagnostics);
+
+                    return finalizer;
+                }
+            case SyntaxKind.OperatorDeclaration: {
+                    var operatorSyntax = (OperatorDeclarationSyntax)syntax;
+
+                    var method = SourceUserDefinedOperatorSymbol.CreateUserDefinedOperatorSymbol(
+                        namedProxy,
+                        this,
+                        operatorSyntax,
+                        diagnostics
+                    );
+
+                    return method;
+                }
+            case SyntaxKind.LiteralOperatorDeclaration: {
+                    var operatorSyntax = (LiteralOperatorDeclarationSyntax)syntax;
+
+                    var method = SourceUserDefinedLiteralOperatorSymbol.CreateUserDefinedLiteralOperatorSymbol(
+                        namedProxy,
+                        operatorSyntax,
+                        diagnostics
+                    );
+
+                    return method;
+                }
+            case SyntaxKind.ConversionDeclaration: {
+                    var conversionSyntax = (ConversionDeclarationSyntax)syntax;
+
+                    var method = SourceUserDefinedConversionSymbol.CreateUserDefinedConversionSymbol(
+                        namedProxy,
+                        this,
+                        conversionSyntax,
+                        diagnostics
+                    );
+
+                    return method;
+                }
+            default:
+                throw ExceptionUtilities.UnexpectedValue(syntax.kind);
+        }
     }
 
     #endregion
@@ -6441,6 +6554,9 @@ internal partial class Binder {
         if ((options & LookupOptions.NamespacesOrTypesOnly) != 0)
             return;
 
+        // TODO This current approach prioritizes "normal" virtual lookup for template parameters
+        // and only goes to the methods if it fails
+        // maybe instead just do one lookup?
         LookupMembersInClass(
             current,
             templateParameter.effectiveBaseClass,
@@ -6452,6 +6568,24 @@ internal partial class Binder {
             errorLocation,
             diagnose
         );
+
+        if (!current.isMultiViable &&
+            templateParameter.isCompileTimeType &&
+            templateParameter.constraintMethods.Length > 0) {
+            current.Clear();
+
+            LookupMembersInClass(
+                current,
+                templateParameter,
+                name,
+                arity,
+                basesBeingResolved,
+                options,
+                originalBinder,
+                errorLocation,
+                diagnose
+            );
+        }
     }
 
     private void LookupMembersInInterface(

@@ -4367,6 +4367,30 @@ internal partial class Binder {
         SyntaxNode typeSyntax,
         bool wasTargetTyped,
         BelteDiagnosticQueue diagnostics) {
+        if (templateParameter.isCompileTimeType) {
+            var proxy = new NamedTypeTemplateParameterProxy(templateParameter);
+
+            if (proxy.instanceConstructors.Length > 0) {
+                var tempDiagnostics = BelteDiagnosticQueue.GetInstance();
+
+                var result = BindClassCreationExpression(
+                    node,
+                    templateParameter.name,
+                    node,
+                    proxy,
+                    analyzedArguments,
+                    tempDiagnostics
+                );
+
+                if (tempDiagnostics.AnyErrors()) {
+                    tempDiagnostics.Free();
+                } else {
+                    diagnostics.PushRangeAndFree(tempDiagnostics);
+                    return result;
+                }
+            }
+        }
+
         if (TemplateParameterHasParameterlessConstructor(node, templateParameter, diagnostics)) {
             if (analyzedArguments.arguments.Count > 0)
                 diagnostics.Push(Error.NewTemplateWithArguments(node.location, templateParameter));
@@ -6350,6 +6374,42 @@ internal partial class Binder {
                                     diagnostics
                                 );
                             } else if (lookupResult.isClear) {
+                                var templateParameter = (TemplateParameterSymbol)leftType;
+
+                                if (templateParameter.isCompileTimeType) {
+                                    lookupResult.Clear();
+
+                                    LookupMembersInClass(
+                                        lookupResult,
+                                        leftType,
+                                        rightName,
+                                        rightArity,
+                                        basesBeingResolved: null,
+                                        options,
+                                        this,
+                                        node.location,
+                                        diagnose: true
+                                    );
+
+                                    if (lookupResult.isMultiViable) {
+                                        result = BindMemberOfType(
+                                            node,
+                                            right,
+                                            rightName,
+                                            rightArity,
+                                            indexed,
+                                            boundLeft,
+                                            templateArgumentsSyntax,
+                                            templateArguments,
+                                            lookupResult,
+                                            BoundMethodGroupFlags.None,
+                                            diagnostics
+                                        );
+
+                                        break;
+                                    }
+                                }
+
                                 diagnostics.Push(Error.LookupInTemplateVariable(boundLeft.syntax.location, leftType));
                                 return ErrorExpression(node, LookupResultKind.NotAValue, boundLeft);
                             }
@@ -6552,6 +6612,9 @@ internal partial class Binder {
         BoundExpression receiver,
         BoundExpression access,
         BelteDiagnosticQueue diagnostics) {
+        if (!IsInstanceReceiver(receiver))
+            return access;
+
         var receiverType = receiver.Type();
 
         if (!isConditional) {

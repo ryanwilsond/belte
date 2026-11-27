@@ -65,6 +65,10 @@ internal sealed class SourceStateMethodSymbol : SourceMemberMethodSymbol {
         return [];
     }
 
+    internal override ImmutableArray<ImmutableArray<MethodSymbol>> GetTypeParameterConstraintMethods() {
+        return [];
+    }
+
     internal sealed override ImmutableArray<TypeParameterConstraintKinds> GetTypeParameterConstraintKinds() {
         return [];
     }

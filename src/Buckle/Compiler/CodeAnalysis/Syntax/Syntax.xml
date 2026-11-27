@@ -100,7 +100,7 @@
     <Field Name="dollar" Type="SyntaxToken" Optional="true">
       <Kind Name="DollarToken"/>
     </Field>
-    <Field Name="identifier" Type="SyntaxToken">
+    <Field Name="identifier" Type="SyntaxToken" Optional="true">
       <Kind Name="IdentifierToken"/>
     </Field>
     <Field Name="defaultValue" Type="EqualsValueClauseSyntax" Optional="true"/>
@@ -184,7 +184,8 @@
     <Field Name="extendsConstraint" Type="TemplateExtendsConstraintClauseSyntax" Optional="true"/>
     <Field Name="implementsConstraint" Type="TemplateImplementsConstraintClauseSyntax" Optional="true"/>
     <Field Name="isConstraint" Type="TemplateIsConstraintClauseSyntax" Optional="true"/>
-    <Field Name="hasConstraint" Type="TemplateHasConstraintClauseSyntax" Optional="true"/>
+    <Field Name="simpleHasConstraint" Type="TemplateSimpleHasConstraintClauseSyntax" Optional="true"/>
+    <Field Name="complexHasConstraint" Type="TemplateComplexHasConstraintClauseSyntax" Optional="true"/>
     <Field Name="expressionConstraint" Type="ExpressionStatementSyntax" Optional="true"/>
   </Node>
   <Node Name="TemplateExtendsConstraintClauseSyntax" Base="SyntaxNode">
@@ -226,8 +227,8 @@
       <Kind Name="SemicolonToken"/>
     </Field>
   </Node>
-  <Node Name="TemplateHasConstraintClauseSyntax" Base="SyntaxNode">
-    <Kind Name="TemplateHasConstraintClause"/>
+  <Node Name="TemplateSimpleHasConstraintClauseSyntax" Base="SyntaxNode">
+    <Kind Name="TemplateSimpleHasConstraintClause"/>
     <Field Name="name" Type="IdentifierNameSyntax">
       <Kind Name="IdentifierName"/>
     </Field>
@@ -238,6 +239,16 @@
     <Field Name="semicolon" Type="SyntaxToken">
       <Kind Name="SemicolonToken"/>
     </Field>
+  </Node>
+  <Node Name="TemplateComplexHasConstraintClauseSyntax" Base="SyntaxNode">
+    <Kind Name="TemplateComplexHasConstraintClause"/>
+    <Field Name="name" Type="IdentifierNameSyntax">
+      <Kind Name="IdentifierName"/>
+    </Field>
+    <Field Name="hasKeyword" Type="SyntaxToken">
+      <Kind Name="HasKeyword"/>
+    </Field>
+    <Field Name="signature" Type="BaseMethodDeclarationSyntax"/>
   </Node>
   <Node Name="ConstructorInitializerSyntax" Base="SyntaxNode">
     <Kind Name="ConstructorInitializer"/>

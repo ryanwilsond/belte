@@ -28,6 +28,7 @@
   - [4.5.1](#451-constraint-clauses) Constraint Clauses
     - [4.5.1.1](#4511-expression-constraints) Expression Constraints
     - [4.5.1.2](#4512-special-constraints) Special Constraints
+    - [4.5.1.3](#4513-method-constraints) Method Constraints
   - [4.5.2](#452-compile-time-type-template-parameters) Compile-Time Type Template Parameters
   - [4.5.3](#453-reified-generics-versus-compile-time-templates) Reified Generics versus Compile-Time Templates
 - [4.6](#46-enums) Enums
@@ -1185,6 +1186,52 @@ Console.PrintLine(s.a); // 0
 struct S {
   int a;
 }
+```
+
+#### 4.5.1.3 Method Constraints
+
+A compile-time type template parameter can use method constraints to enforce the definition of a method on that type.
+This allows interface-like behavior without needing template arguments to be aware of a particular interface.
+
+For example:
+
+```belte
+class A {
+  public static int Transform<type $T>(int p) where { T has static int TransformImpl(int p); } {
+    return T.TransformImpl(10);
+  }
+}
+
+class B {
+  public static int TransformImpl(int p) { return p; }
+}
+
+A.Transform<B>(10);
+```
+
+Method constraints take the form `<template parameter> has <method signature>;` where the method signature has a default
+accessibility of `public`, does not allow a body, and otherwise is identical to ordinarily defining a method. Method
+constraints allow static and instance ordinary methods, as well as constructors, destructors, finalizers, operators,
+conversions, and literal operators.
+
+For example:
+
+```belte
+class A {
+  public static T Add<type $T>(T a, T b) where { T has static T operator+(T a, T b); } {
+    return a + b;
+  }
+}
+
+class B {
+  public static B operator+(B a, B b) {
+    // ...
+  }
+}
+
+var left = new B();
+var right = new B();
+A.Add(left, right);
 ```
 
 ### 4.5.2 Compile-Time Type Template Parameters

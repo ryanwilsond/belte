@@ -122,6 +122,8 @@ internal abstract partial class SourceMethodSymbol : MethodSymbol, IAttributeTar
 
     internal abstract ImmutableArray<ImmutableArray<TypeWithAnnotations>> GetTypeParameterConstraintTypes();
 
+    internal abstract ImmutableArray<ImmutableArray<MethodSymbol>> GetTypeParameterConstraintMethods();
+
     internal abstract ImmutableArray<TypeParameterConstraintKinds> GetTypeParameterConstraintKinds();
 
     internal abstract ImmutableArray<BoundExpression> GetTemplateConstraints();

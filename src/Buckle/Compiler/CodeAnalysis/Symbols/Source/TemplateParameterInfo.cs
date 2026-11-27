@@ -7,6 +7,7 @@ internal sealed class TemplateParameterInfo {
     internal static readonly TemplateParameterInfo Empty = new TemplateParameterInfo {
         lazyTemplateParameters = [],
         lazyTypeParameterConstraintTypes = [],
+        lazyTypeParameterConstraintMethods = [],
         lazyTypeParameterConstraintKinds = [],
         lazyTemplateConstraints = [],
     };
@@ -14,6 +15,8 @@ internal sealed class TemplateParameterInfo {
     internal ImmutableArray<TemplateParameterSymbol> lazyTemplateParameters;
 
     internal ImmutableArray<ImmutableArray<TypeWithAnnotations>> lazyTypeParameterConstraintTypes;
+
+    internal ImmutableArray<ImmutableArray<MethodSymbol>> lazyTypeParameterConstraintMethods;
 
     internal ImmutableArray<TypeParameterConstraintKinds> lazyTypeParameterConstraintKinds;
 

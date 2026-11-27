@@ -1010,7 +1010,8 @@ internal sealed partial class LanguageParser : SyntaxParser {
         TemplateExtendsConstraintClauseSyntax extendsConstraint = null;
         TemplateImplementsConstraintClauseSyntax implementsConstraint = null;
         TemplateIsConstraintClauseSyntax isConstraint = null;
-        TemplateHasConstraintClauseSyntax hasConstraint = null;
+        TemplateSimpleHasConstraintClauseSyntax simpleHasConstraint = null;
+        TemplateComplexHasConstraintClauseSyntax complexHasConstraint = null;
         ExpressionStatementSyntax expressionConstraint = null;
 
         if (Peek(1).kind == SyntaxKind.ExtendsKeyword)
@@ -1020,7 +1021,7 @@ internal sealed partial class LanguageParser : SyntaxParser {
         else if (Peek(1).kind == SyntaxKind.IsKeyword)
             isConstraint = ParseTemplateIsConstraintClause();
         else if (Peek(1).contextualKind == SyntaxKind.HasKeyword)
-            hasConstraint = ParseTemplateHasConstraintClause();
+            (simpleHasConstraint, complexHasConstraint) = ParseTemplateHasConstraintClause();
         else
             expressionConstraint = (ExpressionStatementSyntax)ParseExpressionStatement();
 
@@ -1028,7 +1029,8 @@ internal sealed partial class LanguageParser : SyntaxParser {
             extendsConstraint,
             implementsConstraint,
             isConstraint,
-            hasConstraint,
+            simpleHasConstraint,
+            complexHasConstraint,
             expressionConstraint
         );
     }
@@ -1073,7 +1075,7 @@ internal sealed partial class LanguageParser : SyntaxParser {
         return SyntaxFactory.TemplateIsConstraintClause(name, isKeyword, keyword, semicolon);
     }
 
-    private TemplateHasConstraintClauseSyntax ParseTemplateHasConstraintClause() {
+    private (TemplateSimpleHasConstraintClauseSyntax, TemplateComplexHasConstraintClauseSyntax) ParseTemplateHasConstraintClause() {
         var name = ParseIdentifierName();
 
         var hasKeyword = Match(
@@ -1083,22 +1085,90 @@ internal sealed partial class LanguageParser : SyntaxParser {
             contextual: true
         );
 
-        var keyword = MatchTwo(SyntaxKind.DefaultKeyword, SyntaxKind.ConstructorKeyword);
-        var semicolon = EatToken(SyntaxKind.SemicolonToken);
-        return SyntaxFactory.TemplateHasConstraintClause(name, hasKeyword, keyword, semicolon);
+        if (currentToken.kind == SyntaxKind.DefaultKeyword ||
+            (currentToken.kind == SyntaxKind.ConstructorKeyword && Peek(1).kind != SyntaxKind.OpenParenToken)) {
+            var keyword = EatToken();
+            var semicolon = EatToken(SyntaxKind.SemicolonToken);
+            return (SyntaxFactory.TemplateSimpleHasConstraintClause(name, hasKeyword, keyword, semicolon), null);
+        } else {
+            var signature = ParseMethodSignatureForHas();
+            // Signature includes the semicolon
+            return (null, SyntaxFactory.TemplateComplexHasConstraintClause(name, hasKeyword, signature));
+        }
+    }
+
+    private BaseMethodDeclarationSyntax ParseMethodSignatureForHas() {
+        var attributeLists = ParseAttributeLists();
+        var modifiers = ParseModifiers();
+
+        if (currentToken.kind == SyntaxKind.ConstructorKeyword) {
+            return ParseConstructorDeclaration(
+                attributeLists,
+                modifiers,
+                allowBody: false,
+                requireParameterNames: false
+            );
+        }
+
+        if (currentToken.kind == SyntaxKind.DestructorKeyword)
+            return ParseDestructorDeclaration(attributeLists, modifiers, allowBody: false);
+
+        if (currentToken.kind == SyntaxKind.FinalizerKeyword)
+            return ParseFinalizerDeclaration(attributeLists, modifiers, allowBody: false);
+
+        if (currentToken.contextualKind is SyntaxKind.ImplicitKeyword or SyntaxKind.ExplicitKeyword) {
+            return ParseConversionDeclaration(
+                attributeLists,
+                modifiers,
+                allowBody: false,
+                requireParameterNames: false
+            );
+        }
+
+        var returnType = ParseType();
+
+        if (currentToken.contextualKind == SyntaxKind.OperatorKeyword) {
+            return ParseOperatorDeclaration(
+                attributeLists,
+                modifiers,
+                returnType,
+                allowBody: false,
+                requireParameterNames: false
+            );
+        }
+
+        if (currentToken.contextualKind == SyntaxKind.LiteralKeyword) {
+            return ParseLiteralOperatorDeclaration(
+                attributeLists,
+                modifiers,
+                returnType,
+                allowBody: false,
+                requireParameterNames: false
+            );
+        }
+
+        return ParseMethodDeclaration(
+            attributeLists,
+            modifiers,
+            returnType,
+            allowBody: false,
+            requireParameterNames: false
+        );
     }
 
     private ConstructorDeclarationSyntax ParseConstructorDeclaration(
         SyntaxList<AttributeListSyntax> attributeLists,
-        SyntaxList<SyntaxToken> modifiers) {
+        SyntaxList<SyntaxToken> modifiers,
+        bool allowBody = true,
+        bool requireParameterNames = true) {
         var constructorKeyword = EatToken();
-        var parameterList = ParseParameterList();
+        var parameterList = ParseParameterList(requireParameterNames);
         var implicitKeyword = currentToken.contextualKind == SyntaxKind.ImplicitKeyword
             ? ConvertToKeyword(EatToken())
             : null;
         var specifierList = ParseSpecifierList();
         var constructorInitializer = currentToken.kind == SyntaxKind.ColonToken ? ParseConstructorInitializer() : null;
-        var (body, semicolon) = ParseMethodBodyOrSemicolon();
+        var (body, semicolon) = allowBody ? ParseMethodBodyOrSemicolon() : (null, EatToken(SyntaxKind.SemicolonToken));
 
         return SyntaxFactory.ConstructorDeclaration(
             attributeLists,
@@ -1115,7 +1185,8 @@ internal sealed partial class LanguageParser : SyntaxParser {
 
     private DestructorDeclarationSyntax ParseDestructorDeclaration(
         SyntaxList<AttributeListSyntax> attributeLists,
-        SyntaxList<SyntaxToken> modifiers) {
+        SyntaxList<SyntaxToken> modifiers,
+        bool allowBody = true) {
         var destructorKeyword = EatToken();
 
         var parameterList = SyntaxFactory.ParameterList(
@@ -1126,7 +1197,7 @@ internal sealed partial class LanguageParser : SyntaxParser {
 
         var specifierList = ParseSpecifierList();
 
-        var (body, semicolon) = ParseMethodBodyOrSemicolon();
+        var (body, semicolon) = allowBody ? ParseMethodBodyOrSemicolon() : (null, EatToken(SyntaxKind.SemicolonToken));
 
         return SyntaxFactory.DestructorDeclaration(
             attributeLists,
@@ -1142,7 +1213,8 @@ internal sealed partial class LanguageParser : SyntaxParser {
 
     private FinalizerDeclarationSyntax ParseFinalizerDeclaration(
         SyntaxList<AttributeListSyntax> attributeLists,
-        SyntaxList<SyntaxToken> modifiers) {
+        SyntaxList<SyntaxToken> modifiers,
+        bool allowBody = true) {
         var finalizerKeyword = EatToken();
 
         var parameterList = SyntaxFactory.ParameterList(
@@ -1153,7 +1225,7 @@ internal sealed partial class LanguageParser : SyntaxParser {
 
         var specifierList = ParseSpecifierList();
 
-        var (body, semicolon) = ParseMethodBodyOrSemicolon();
+        var (body, semicolon) = allowBody ? ParseMethodBodyOrSemicolon() : (null, EatToken(SyntaxKind.SemicolonToken));
 
         return SyntaxFactory.FinalizerDeclaration(
             attributeLists,
@@ -1175,15 +1247,17 @@ internal sealed partial class LanguageParser : SyntaxParser {
         return SyntaxFactory.ConstructorInitializer(colon, thisOrBaseKeyword, argumentList);
     }
 
-    private MemberDeclarationSyntax ParseMethodDeclaration(
+    private MethodDeclarationSyntax ParseMethodDeclaration(
         SyntaxList<AttributeListSyntax> attributeLists,
         SyntaxList<SyntaxToken> modifiers,
-        TypeSyntax returnType) {
+        TypeSyntax returnType,
+        bool allowBody = true,
+        bool requireParameterNames = true) {
         var (explicitInterfaceSpecifier, identifier) = ParseMemberName(SyntaxKind.OpenParenToken);
         var templateParameterList = currentToken.kind == SyntaxKind.LessThanToken
             ? ParseTemplateParameterList()
             : null;
-        var parameterList = ParseParameterList();
+        var parameterList = ParseParameterList(requireParameterNames);
         var implicitKeyword = currentToken.contextualKind == SyntaxKind.ImplicitKeyword
             ? ConvertToKeyword(EatToken())
             : null;
@@ -1195,7 +1269,7 @@ internal sealed partial class LanguageParser : SyntaxParser {
             ? ParseInitConstraintClause()
             : null;
 
-        var (body, semicolon) = ParseMethodBodyOrSemicolon();
+        var (body, semicolon) = allowBody ? ParseMethodBodyOrSemicolon() : (null, EatToken(SyntaxKind.SemicolonToken));
 
         var stateClause = currentToken.contextualKind == SyntaxKind.StateKeyword ? ParseStateClause() : null;
         var reverseClause = currentToken.kind == SyntaxKind.ReverseKeyword ? ParseReverseClause() : null;
@@ -1385,15 +1459,17 @@ internal sealed partial class LanguageParser : SyntaxParser {
         return SyntaxFactory.ReverseClause(keyword, openParenthesis, type, identifier, closeParenthesis, body);
     }
 
-    private MemberDeclarationSyntax ParseLiteralOperatorDeclaration(
+    private LiteralOperatorDeclarationSyntax ParseLiteralOperatorDeclaration(
         SyntaxList<AttributeListSyntax> attributeLists,
         SyntaxList<SyntaxToken> modifiers,
-        TypeSyntax returnType) {
+        TypeSyntax returnType,
+        bool allowBody = true,
+        bool requireParameterNames = true) {
         var literalKeyword = Match(SyntaxKind.LiteralKeyword, contextual: true);
         var suffix = Match(SyntaxKind.IdentifierToken);
-        var parameterList = ParseParameterList();
+        var parameterList = ParseParameterList(requireParameterNames);
         var specifierList = ParseSpecifierList();
-        var (body, semicolon) = ParseMethodBodyOrSemicolon();
+        var (body, semicolon) = allowBody ? ParseMethodBodyOrSemicolon() : (null, EatToken(SyntaxKind.SemicolonToken));
 
         return SyntaxFactory.LiteralOperatorDeclaration(
             attributeLists,
@@ -1409,10 +1485,12 @@ internal sealed partial class LanguageParser : SyntaxParser {
         );
     }
 
-    private MemberDeclarationSyntax ParseOperatorDeclaration(
+    private OperatorDeclarationSyntax ParseOperatorDeclaration(
         SyntaxList<AttributeListSyntax> attributeLists,
         SyntaxList<SyntaxToken> modifiers,
-        TypeSyntax returnType) {
+        TypeSyntax returnType,
+        bool allowBody = true,
+        bool requireParameterNames = true) {
         var (explicitInterfaceSpecifier, operatorKeyword) = ParseOperatorMemberName();
 
         TemplateParameterListSyntax templateParameterList = null;
@@ -1430,7 +1508,7 @@ internal sealed partial class LanguageParser : SyntaxParser {
             ? Match(SyntaxKind.CloseBracketToken, SyntaxKind.OpenParenToken)
             : null;
 
-        var parameterList = ParseParameterList();
+        var parameterList = ParseParameterList(requireParameterNames);
 
         var specifierList = ParseSpecifierList();
 
@@ -1438,7 +1516,7 @@ internal sealed partial class LanguageParser : SyntaxParser {
             ? ParseTemplateConstraintClauseList()
             : null;
 
-        var (body, semicolon) = ParseMethodBodyOrSemicolon();
+        var (body, semicolon) = allowBody ? ParseMethodBodyOrSemicolon() : (null, EatToken(SyntaxKind.SemicolonToken));
 
         switch (parameterList.parameters.Count) {
             case 1:
@@ -1568,7 +1646,9 @@ internal sealed partial class LanguageParser : SyntaxParser {
 
     private ConversionDeclarationSyntax ParseConversionDeclaration(
         SyntaxList<AttributeListSyntax> attributeLists,
-        SyntaxList<SyntaxToken> modifiers) {
+        SyntaxList<SyntaxToken> modifiers,
+        bool allowBody = true,
+        bool requireParameterNames = true) {
         var implicitOrExplicitKeyword = MatchTwo(
             SyntaxKind.ImplicitKeyword,
             SyntaxKind.ExplicitKeyword,
@@ -1585,7 +1665,7 @@ internal sealed partial class LanguageParser : SyntaxParser {
             : null;
 
         var type = ParseType(false);
-        var parameterList = ParseParameterList();
+        var parameterList = ParseParameterList(requireParameterNames);
 
         var specifierList = ParseSpecifierList();
 
@@ -1593,7 +1673,7 @@ internal sealed partial class LanguageParser : SyntaxParser {
             ? ParseTemplateConstraintClauseList()
             : null;
 
-        var (body, semicolon) = ParseMethodBodyOrSemicolon();
+        var (body, semicolon) = allowBody ? ParseMethodBodyOrSemicolon() : (null, EatToken(SyntaxKind.SemicolonToken));
 
         if (parameterList.parameters.Count != 1) {
             operatorKeyword = AddDiagnostic(
@@ -1931,12 +2011,12 @@ internal sealed partial class LanguageParser : SyntaxParser {
         return _pool.ToListAndFree(modifiers);
     }
 
-    private ParameterListSyntax ParseParameterList() {
+    private ParameterListSyntax ParseParameterList(bool requireParameterNames = true) {
         if (_isIncrementalAndFactoryContextMatches && CanReuseParameterList(currentNode as Syntax.ParameterListSyntax))
             return (ParameterListSyntax)EatNode();
 
         var openParenthesis = MatchOpenParen();
-        var parameters = ParseParameters();
+        var parameters = ParseParameters(requireParameterNames: requireParameterNames);
         var closeParenthesis = MatchCloseParen();
 
         return SyntaxFactory.ParameterList(openParenthesis, parameters, closeParenthesis);
@@ -2015,14 +2095,16 @@ internal sealed partial class LanguageParser : SyntaxParser {
         return SyntaxFactory.TemplateParameterList(openAngleBracket, parameters, closeAngleBracket);
     }
 
-    private SeparatedSyntaxList<ParameterSyntax> ParseParameters(bool allowDollarToken = false) {
+    private SeparatedSyntaxList<ParameterSyntax> ParseParameters(
+        bool allowDollarToken = false,
+        bool requireParameterNames = true) {
         var nodesAndSeparators = _pool.Allocate<BelteSyntaxNode>();
         var parseNextParameter = true;
 
         while (parseNextParameter &&
             currentToken.kind != SyntaxKind.CloseParenToken &&
             currentToken.kind != SyntaxKind.EndOfFileToken) {
-            var expression = ParseParameter(allowDollarToken);
+            var expression = ParseParameter(allowDollarToken, requireParameterNames);
             nodesAndSeparators.Add(expression);
 
             if (currentToken.kind == SyntaxKind.CommaToken) {
@@ -2057,7 +2139,7 @@ internal sealed partial class LanguageParser : SyntaxParser {
         return _pool.ToSeparatedListAndFree<FunctionPointerParameterSyntax>(nodesAndSeparators);
     }
 
-    private ParameterSyntax ParseParameter(bool allowDollarToken = false) {
+    private ParameterSyntax ParseParameter(bool allowDollarToken = false, bool requireParameterName = true) {
         if (_isIncrementalAndFactoryContextMatches && CanReuseParameter(currentNode as Syntax.ParameterSyntax))
             return (ParameterSyntax)EatNode();
 
@@ -2065,7 +2147,11 @@ internal sealed partial class LanguageParser : SyntaxParser {
         var modifiers = ParseParameterModifiers();
         var type = ParseType(false);
         var dollar = allowDollarToken ? EatIfMatch(SyntaxKind.DollarToken) : null;
-        var identifier = Match(SyntaxKind.IdentifierToken, SyntaxKind.EqualsToken);
+
+        var identifier = !requireParameterName && currentToken.kind != SyntaxKind.IdentifierToken
+            ? null
+            : Match(SyntaxKind.IdentifierToken, SyntaxKind.EqualsToken);
+
         var defaultValue = currentToken.kind == SyntaxKind.EqualsToken
             ? ParseEqualsValueClause()
             : null;

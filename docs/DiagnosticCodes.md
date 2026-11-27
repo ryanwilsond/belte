@@ -712,6 +712,8 @@
 | BU0704 | Error | a 'forward' directive can only be applied to namespaces; '{0}' is a type not a namespace; consider a 'forward static' directive instead |
 | BU0705 | Error | '{0}' type is not valid for 'forward static'; only a class can be used |
 | BU0706 | Warning | forward directive is unnecessary because '{0}' is a direct namespace member of '{1}' |
+| BU0707 | Error | 'has' method constraints must be on compile-time type template parameters |
+| BU0708 | Error | the type '{0}' must define the method '{1}' in order to use it as parameter '{2}' in the template type or method '{3}' |
 | BU9000 | Unsupported | unsupported: cannot compile independently currently; must specify '-i' or '-r' |
 | BU9001 | Unsupported | unsupported: cannot declare a non-type template local function |
 | BU9002 | Unsupported | unsupported: inline IL instruction '{0}' not supported |

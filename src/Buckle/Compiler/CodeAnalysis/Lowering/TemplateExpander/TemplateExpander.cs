@@ -170,11 +170,27 @@ internal sealed partial class TemplateExpander : BoundTreeRewriterWithStackGuard
         } else if (_compilation.HasTemplateMetadataForType(originalDefinition)) {
             methodBodies = _compilation.GetTemplateMethodMetadataForType(originalDefinition);
             _templateMetadataMethodBodiesCache.Add(originalDefinition, methodBodies);
-        } else if (!originalDefinition.IsFromCompilation(_compilation)) {
+        } else if (originalDefinition.containingModule is PEModuleSymbol) {
             reported = true;
             _diagnostics.Push(Error.CannotTemplateSpecializeType(location, originalDefinition));
-
         }
+#if DEBUG
+        else {
+            var currentCompilation = _compilation;
+            var foundCompilation = false;
+
+            while (currentCompilation is not null) {
+                if (originalDefinition.IsFromCompilation(currentCompilation)) {
+                    foundCompilation = true;
+                    break;
+                }
+
+                currentCompilation = currentCompilation.previous;
+            }
+
+            Debug.Assert(foundCompilation);
+        }
+#endif
 
         foreach (var (method, body) in methodBodies) {
             if (method.containingType.originalDefinition.Equals(originalDefinition)) {
@@ -605,6 +621,18 @@ internal sealed partial class TemplateExpander : BoundTreeRewriterWithStackGuard
     }
 
     internal override BoundNode VisitObjectCreationExpression(BoundObjectCreationExpression node) {
+        if (ResolveConstraintMethodIfApplicable(node.constructor, out var foundConstructor)) {
+            node = node.Update(
+                foundConstructor,
+                node.arguments,
+                node.argumentRefKinds,
+                node.argsToParams,
+                node.defaultArguments,
+                node.wasTargetTyped,
+                foundConstructor.containingType
+            );
+        }
+
         if (_initialMethodRewriteMap.TryGetValue(node.constructor, out var replacementMethod)) {
             node = node.Update(
                 replacementMethod,
@@ -633,6 +661,18 @@ internal sealed partial class TemplateExpander : BoundTreeRewriterWithStackGuard
     }
 
     internal override BoundNode VisitCallExpression(BoundCallExpression node) {
+        if (ResolveConstraintMethodIfApplicable(node.method, out var foundMethod)) {
+            node = node.Update(
+                node.receiver,
+                foundMethod,
+                node.arguments,
+                node.argumentRefKinds,
+                node.defaultArguments,
+                node.resultKind,
+                foundMethod.returnType
+            );
+        }
+
         if (_initialMethodRewriteMap.TryGetValue(node.method, out var replacementMethod)) {
             node = node.Update(
                 node.receiver,
@@ -670,6 +710,57 @@ internal sealed partial class TemplateExpander : BoundTreeRewriterWithStackGuard
         }
 
         return base.VisitCallExpression(node);
+    }
+
+    private bool ResolveConstraintMethodIfApplicable(MethodSymbol method, out MethodSymbol replacedMethod) {
+        if (method.containingType is NamedTypeTemplateParameterProxy proxy) {
+            Debug.Assert(proxy.templateParameter.isCompileTimeType);
+
+            var replacementExpression = (BoundExpression)VisitTypeExpression(
+                new BoundTypeExpression(null, null, null, proxy.templateParameter)
+            );
+
+            if (!replacementExpression.type.Equals(proxy.templateParameter)) {
+                Debug.Assert(replacementExpression is BoundTypeExpression);
+                var replacementType = replacementExpression.type;
+                var isFromSomeCompilation = replacementType.originalDefinition.containingModule is not PEModuleSymbol;
+
+                var targetInstantiation = _currentInstantiation;
+
+                while (targetInstantiation is not null) {
+                    if (proxy.containingSymbol.Equals(
+                            ((Symbol)targetInstantiation.template.unexpandedSymbol).originalDefinition)) {
+                        break;
+                    }
+
+                    targetInstantiation = targetInstantiation.parent;
+                }
+
+                Debug.Assert(targetInstantiation is not null);
+                var map = targetInstantiation.template.unexpandedSymbol.templateSubstitution;
+
+                var substitutedMethod = new SubstitutedMethodSymbol(
+                    method.containingType,
+                    map,
+                    method
+                );
+
+                TypeSymbol.FindPotentialImplicitImplementationMemberDeclaredInType(
+                    substitutedMethod,
+                    implementingTypeIsFromSomeCompilation: isFromSomeCompilation,
+                    replacementType,
+                    out var foundSymbol,
+                    out _
+                );
+
+                Debug.Assert(foundSymbol is MethodSymbol);
+                replacedMethod = (MethodSymbol)foundSymbol;
+                return true;
+            }
+        }
+
+        replacedMethod = null;
+        return false;
     }
 
     internal override BoundNode VisitFieldAccessExpression(BoundFieldAccessExpression node) {

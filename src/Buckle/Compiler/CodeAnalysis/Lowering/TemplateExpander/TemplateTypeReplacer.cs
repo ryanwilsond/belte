@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Diagnostics;
 using Buckle.CodeAnalysis.Symbols;
 using Microsoft.CodeAnalysis.PooledObjects;
 
@@ -47,6 +48,12 @@ internal sealed class TemplateTypeReplacer<TKey, TValue, TReturn>
         switch (source.kind) {
             case SymbolKind.NamedType:
                 result = ReplaceNamedType((NamedTypeSymbol)source);
+
+#if DEBUG
+                if (source is NamedTypeTemplateParameterProxy)
+                    Debug.Assert((object)result == source);
+#endif
+
                 break;
             case SymbolKind.TemplateParameter:
                 result = source;
@@ -122,9 +129,9 @@ internal sealed class TemplateTypeReplacer<TKey, TValue, TReturn>
             return new TypeWithAnnotations(newType.type, typeWithAnnotations.isNullable);
         }
 
-        if ((object)newType == (TemplateParameterSymbol)typeSymbol)
+        if ((object)newType == typeSymbol.CastToTemplateParameter())
             return typeWithAnnotations;
-        else if ((object)this == (TemplateParameterSymbol)typeSymbol)
+        else if ((object)this == typeSymbol.CastToTemplateParameter())
             return new TypeWithAnnotations(newType.type);
 
         return new TypeWithAnnotations(newType.type, typeWithAnnotations.isNullable || newType.isNullable);

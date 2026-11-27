@@ -80,7 +80,10 @@ internal sealed partial class MethodCompiler : SymbolVisitor<TypeCompilationStat
 
     internal bool evaluating => _compilation.options.buildMode.Evaluating();
 
-    internal bool allowNonTypeTemplates => _compilation.options.buildMode.SupportsNonTypeTemplates();
+    // TODO Experimental: Evaluator resolves non-type templates at runtime
+    // Mostly works but currently breaks with compile-time has method constraints
+    // internal bool allowNonTypeTemplates => _compilation.options.buildMode.SupportsNonTypeTemplates();
+    internal bool allowNonTypeTemplates => false;
 
     internal static BoundProgram CompileMethodBodies(
         Compilation compilation,
@@ -613,10 +616,12 @@ internal sealed partial class MethodCompiler : SymbolVisitor<TypeCompilationStat
         }
 
         templateExpander.SetInitialMethodRewriteMap(initialMethodRewriteMapBuilder.ToImmutable());
+        var invalidatedMethodLayouts = new List<(MethodSymbol, BoundBlockStatement)>();
 
         foreach (var (method, body) in _methodBodies) {
             if (body is not null &&
                 templateExpander.TryInitialMethodBodyRewrite(method, body, out var newMethod, out var newBody)) {
+
                 if (_diagnostics.AnyErrors())
                     return;
 
@@ -627,6 +632,8 @@ internal sealed partial class MethodCompiler : SymbolVisitor<TypeCompilationStat
 
                     if (!_methodBodies.TryUpdate(method, newBody, body))
                         throw ExceptionUtilities.Unreachable();
+                    else
+                        invalidatedMethodLayouts.Add((method, newBody));
                 } else {
                     _lazyExpandedTemplateMethods.Add(newMethod, newBody);
                 }
@@ -646,6 +653,25 @@ internal sealed partial class MethodCompiler : SymbolVisitor<TypeCompilationStat
         }
 
         templateExpander.ResolveTemplates(builder.ToImmutable());
+
+        foreach (var synthesizedTemplate in _lazyExpandedTemplateTypes)
+            EvaluatorTypeLayoutVisitor.CreateTypeLayouts(_typeLayouts, synthesizedTemplate);
+
+        if (evaluating) {
+            foreach (var (method, body) in invalidatedMethodLayouts) {
+                var newBody = EvaluatorSlotRewriter.Rewrite(
+                    _compilation,
+                    method,
+                    body,
+                    _typeLayouts,
+                    _compilation.previous?.boundProgram,
+                    out var slotManager
+                );
+
+                _methodBodies.TryUpdate(method, newBody, body);
+                _methodLayouts.TryUpdate(method, slotManager, _methodLayouts[method]);
+            }
+        }
     }
 
     private void InjectSequencePoints() {

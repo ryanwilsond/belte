@@ -6,38 +6,42 @@ namespace Buckle.CodeAnalysis.Symbols;
 
 internal sealed class TypeParameterConstraintClause {
     internal static readonly TypeParameterConstraintClause Empty = new TypeParameterConstraintClause(
-        TypeParameterConstraintKinds.None, [], null
+        TypeParameterConstraintKinds.None, [], [], null
     );
+
+    internal readonly TypeParameterConstraintKinds constraints;
+    internal readonly ImmutableArray<TypeWithAnnotations> constraintTypes;
+    internal readonly ImmutableArray<MethodSymbol> constraintMethods;
+    internal readonly ExpressionSyntax expression;
+
+    private TypeParameterConstraintClause(
+        TypeParameterConstraintKinds constraints,
+        ImmutableArray<TypeWithAnnotations> constraintTypes,
+        ImmutableArray<MethodSymbol> constraintMethods,
+        ExpressionSyntax expressionConstraint) {
+        this.constraints = constraints;
+        this.constraintTypes = constraintTypes;
+        this.constraintMethods = constraintMethods;
+        expression = expressionConstraint;
+    }
 
     internal static TypeParameterConstraintClause Create(
         TypeParameterConstraintKinds constraints,
-        ImmutableArray<TypeWithAnnotations> constraintTypes) {
-        if (constraintTypes.IsEmpty) {
+        ImmutableArray<TypeWithAnnotations> constraintTypes,
+        ImmutableArray<MethodSymbol> constraintMethods) {
+        if (constraintTypes.IsEmpty && constraintMethods.IsEmpty) {
             switch (constraints) {
                 case TypeParameterConstraintKinds.None:
                     return Empty;
             }
         }
 
-        return new TypeParameterConstraintClause(constraints, constraintTypes, null);
+        return new TypeParameterConstraintClause(constraints, constraintTypes, constraintMethods, null);
     }
 
     internal static TypeParameterConstraintClause Create(ExpressionSyntax expressionConstraint) {
-        return new TypeParameterConstraintClause(TypeParameterConstraintKinds.Expression, [], expressionConstraint);
+        return new TypeParameterConstraintClause(TypeParameterConstraintKinds.Expression, [], [], expressionConstraint);
     }
-
-    private TypeParameterConstraintClause(
-        TypeParameterConstraintKinds constraints,
-        ImmutableArray<TypeWithAnnotations> constraintTypes,
-        ExpressionSyntax expressionConstraint) {
-        this.constraints = constraints;
-        this.constraintTypes = constraintTypes;
-        expression = expressionConstraint;
-    }
-
-    internal readonly TypeParameterConstraintKinds constraints;
-    internal readonly ImmutableArray<TypeWithAnnotations> constraintTypes;
-    internal readonly ExpressionSyntax expression;
 
     internal static Dictionary<TemplateParameterSymbol, bool> BuildIsValueTypeFromConstraintTypesMap(
         ImmutableArray<TemplateParameterSymbol> typeParameters,

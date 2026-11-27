@@ -41,6 +41,10 @@ internal abstract partial class SourceOrdinaryMethodSymbol {
             return GetTypeParameterConstraintTypesCore(ref _templateParameterInfo, GetSyntax());
         }
 
+        internal sealed override ImmutableArray<ImmutableArray<MethodSymbol>> GetTypeParameterConstraintMethods() {
+            return GetTypeParameterConstraintMethodsCore(ref _templateParameterInfo, GetSyntax());
+        }
+
         internal sealed override ImmutableArray<TypeParameterConstraintKinds> GetTypeParameterConstraintKinds() {
             return GetTypeParameterConstraintKindsCore(ref _templateParameterInfo, GetSyntax());
         }

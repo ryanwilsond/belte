@@ -72,7 +72,7 @@ internal abstract class SourceParameterSymbol : SourceParameterSymbolBase {
                 isConstExpr,
                 name,
                 new SyntaxReference(syntax),
-                syntax.identifier.location
+                syntax.identifier?.location ?? syntax.type.location
             );
         }
 

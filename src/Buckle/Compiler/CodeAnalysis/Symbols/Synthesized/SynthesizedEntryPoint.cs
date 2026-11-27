@@ -91,6 +91,10 @@ internal sealed class SynthesizedEntryPoint : SourceMemberMethodSymbol {
         return [];
     }
 
+    internal override ImmutableArray<ImmutableArray<MethodSymbol>> GetTypeParameterConstraintMethods() {
+        return [];
+    }
+
     internal override ImmutableArray<ImmutableArray<TypeWithAnnotations>> GetTypeParameterConstraintTypes() {
         return [];
     }

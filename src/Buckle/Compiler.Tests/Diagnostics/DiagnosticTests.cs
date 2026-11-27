@@ -10833,4 +10833,36 @@ var text = """"""
 
         AssertDiagnostics(text, diagnostics, _writer, minimumSeverity: DiagnosticSeverity.Warning);
     }
+
+    [Fact]
+    public void Reports_Error_BU0707_HasConstraintMustBeOnCompileTimeType() {
+        var text = @"
+            class A {
+                void M<type T>() where { [T has void M();] } { }
+            }
+            ;
+        ";
+
+        var diagnostics = @"
+            'has' method constraints must be on compile-time type template parameters
+        ";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void Reports_Error_BU0708_HasConstraintFailed() {
+        var text = @"
+            class A {
+                public static void M<type $T>() where { T has static void M(); } { }
+            }
+            [A.M<int>]();
+        ";
+
+        var diagnostics = @"
+            the type 'int!' must define the method 'T.M()' in order to use it as parameter 'T' in the template type or method 'A.M<type! T>'
+        ";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
 }

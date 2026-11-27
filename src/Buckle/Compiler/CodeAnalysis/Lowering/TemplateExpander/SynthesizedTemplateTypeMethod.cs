@@ -1,5 +1,4 @@
 using System.Collections.Immutable;
-using System.Diagnostics;
 using Buckle.CodeAnalysis.Binding;
 using Buckle.CodeAnalysis.Symbols;
 using Buckle.CodeAnalysis.Syntax;
@@ -52,10 +51,9 @@ internal sealed class SynthesizedTemplateTypeMethod : WrappedMethodSymbol {
 
     public override ImmutableArray<TypeOrConstant> templateArguments => underlyingMethod.templateArguments;
 
-    [DebuggerBrowsable(DebuggerBrowsableState.Never)]
     public sealed override Symbol associatedSymbol {
         get {
-            var underlying = originalDefinition.associatedSymbol;
+            var underlying = underlyingMethod.associatedSymbol;
             return underlying?.SymbolAsMember(containingType);
         }
     }
@@ -88,6 +86,19 @@ internal sealed class SynthesizedTemplateTypeMethod : WrappedMethodSymbol {
 
     internal override bool CallsAreOmitted(SyntaxTree syntaxTree) {
         return underlyingMethod.CallsAreOmitted(syntaxTree);
+    }
+
+    internal override bool TryGetThisParameter(out ParameterSymbol thisParameter) {
+        if (!underlyingMethod.TryGetThisParameter(out var originalThisParameter)) {
+            thisParameter = null;
+            return false;
+        }
+
+        thisParameter = originalThisParameter is not null
+            ? new ThisParameterSymbol(this)
+            : null;
+
+        return true;
     }
 
     public override int GetHashCode() {

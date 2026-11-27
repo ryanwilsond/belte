@@ -366,6 +366,11 @@ internal sealed class PETemplateParameterSymbol : TemplateParameterSymbol {
         return (bounds is not null) ? bounds.constraintTypes : [];
     }
 
+    internal override ImmutableArray<MethodSymbol> GetConstraintMethods(ConsList<TemplateParameterSymbol> inProgress) {
+        var bounds = GetBounds(inProgress);
+        return (bounds is not null) ? bounds.methods : [];
+    }
+
     internal override NamedTypeSymbol GetEffectiveBaseClass(ConsList<TemplateParameterSymbol> inProgress) {
         var bounds = GetBounds(inProgress);
         return (bounds is not null) ? bounds.effectiveBaseClass : GetDefaultBaseType();
@@ -379,6 +384,7 @@ internal sealed class PETemplateParameterSymbol : TemplateParameterSymbol {
     private TypeParameterBounds GetBounds(ConsList<TemplateParameterSymbol> inProgress) {
         if (_lazyBounds == TypeParameterBounds.Unset) {
             var constraintTypes = GetDeclaredConstraintTypes(ConsList<PETemplateParameterSymbol>.Empty);
+            var constraintMethods = ImmutableArray<MethodSymbol>.Empty; // TODO Template metadata
             var diagnostics = BelteDiagnosticQueue.GetInstance();
 
             var inherited = (_containingSymbol.kind == SymbolKind.Method) &&
@@ -388,6 +394,7 @@ internal sealed class PETemplateParameterSymbol : TemplateParameterSymbol {
                 containingAssembly.corLibrary,
                 inProgress.Prepend(this),
                 constraintTypes,
+                constraintMethods,
                 inherited,
                 null,
                 diagnostics,
