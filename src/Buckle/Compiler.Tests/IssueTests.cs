@@ -5312,4 +5312,18 @@ public sealed class IssueTests {
 
         AssertValue(text, 10);
     }
+
+    [Fact]
+    public void Insert_DuplicateLocalsErr() {
+        var text = @"
+            var a = 10;
+            $insert($codestr(""var a = 10;""));
+        ";
+
+        var diagnostics = @"
+            cannot declare a local with the name 'a' because that name is already used by a parameter in an enclosing scope
+        ";
+
+        AssertDiagnostics(text, diagnostics, _writer, checkLocations: false);
+    }
 }

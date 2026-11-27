@@ -1581,7 +1581,9 @@ internal partial class Binder {
                 modifiers
             );
 
-            AddLocalToScope(localSymbol);
+            // This diagnostic is reported elsewhere but we need to check again to not add duplicates to the scope map
+            if (!ValidateDeclarationNameConflictsInScope(localSymbol, BelteDiagnosticQueue.Discarded))
+                AddLocalToScope(localSymbol);
         }
 
         return localSymbol;

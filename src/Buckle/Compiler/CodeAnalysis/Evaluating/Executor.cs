@@ -993,8 +993,12 @@ internal sealed partial class Executor : ModuleBuilder {
         foreach (var type in _topLevelTypes)
             CreateTypeBuilderAndBases(type);
 
-        foreach (var type in _linearNestedTypes)
-            CreateTypeBuilderAndBases(type);
+        foreach (var type in _linearNestedTypes) {
+            // This is for $exec where we want to only emit a nested type but not the parent
+            // so we lift it outside of it's parent making it non-nested
+            if (!_types.ContainsKey(type.containingType.originalDefinition))
+                CreateTypeBuilderAndBases(type);
+        }
 
         if (_compilation.options.concurrentBuild) {
             var maxParallels = _compilation.options.maxCoreCount;
@@ -1253,7 +1257,11 @@ internal sealed partial class Executor : ModuleBuilder {
             Visit((NamedTypeSymbol)type.originalDefinition);
 
         foreach (var type in result) {
-            var tb = _types[type];
+            if (!_types.TryGetValue(type, out var tb)) {
+                // TODO This should only happen inside $exec when skipping a parent
+                // Any way to debug assert this?
+                continue;
+            }
 
             if (type.IsStructType()) {
                 AddInterfaceImplementations(type, tb);
@@ -1608,6 +1616,9 @@ internal sealed partial class Executor : ModuleBuilder {
             Accessibility.InternalOrProtected => TypeAttributes.NestedFamORAssem,
             Accessibility.InternalAndProtected => TypeAttributes.NestedFamANDAssem,
             Accessibility.NotApplicable => 0,
+            // TODO This should only happen inside $exec when skipping a parent
+            // Any way to debug assert this?
+            Accessibility.Private => TypeAttributes.NotPublic,
             _ => throw ExceptionUtilities.UnexpectedValue(type.declaredAccessibility)
         };
 
