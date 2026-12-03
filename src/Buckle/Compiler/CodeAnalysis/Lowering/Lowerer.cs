@@ -101,6 +101,10 @@ internal sealed class Lowerer : BoundTreeRewriterWithStackGuard {
             sawCompileTimeExpression |= createdCompileTimeExpression;
         }
 
+#if DEBUG
+        DebugBoundTreeVisitor.EnsureNoReusedLocals(rewrittenStatement);
+#endif
+
         sawCompileTimeExpression |= lowerer._sawCompileTimeExpression;
         sawNonTypeTemplate = lowerer._sawNonTypeTemplate || TemplateExpander.IsNonTypeTemplateMethod(method);
         sawLambda = lowerer._sawLambda;
