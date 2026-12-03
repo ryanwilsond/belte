@@ -238,6 +238,10 @@ internal sealed class LambdaSymbol : SourceMethodSymbol {
         return [];
     }
 
+    internal override ImmutableArray<ImmutableArray<MethodSymbol>> GetTypeParameterConstraintMethods() {
+        return [];
+    }
+
     internal override ImmutableArray<TypeParameterConstraintKinds> GetTypeParameterConstraintKinds() {
         return [];
     }

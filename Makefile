@@ -10,7 +10,7 @@ DIAGNOSTICS_DIR:=$(DEPENDENCY_DIR)/Diagnostics
 DEBUG_DIR:=bin/debug
 RELEASE_DIR:=bin/release
 
-NETVER:=net10.0
+NETVER:=net11.0
 SYSTEM:=win-x64
 SLN:=Belte.sln
 

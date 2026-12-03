@@ -100,7 +100,7 @@
     <Field Name="dollar" Type="SyntaxToken" Optional="true">
       <Kind Name="DollarToken"/>
     </Field>
-    <Field Name="identifier" Type="SyntaxToken">
+    <Field Name="identifier" Type="SyntaxToken" Optional="true">
       <Kind Name="IdentifierToken"/>
     </Field>
     <Field Name="defaultValue" Type="EqualsValueClauseSyntax" Optional="true"/>
@@ -184,7 +184,8 @@
     <Field Name="extendsConstraint" Type="TemplateExtendsConstraintClauseSyntax" Optional="true"/>
     <Field Name="implementsConstraint" Type="TemplateImplementsConstraintClauseSyntax" Optional="true"/>
     <Field Name="isConstraint" Type="TemplateIsConstraintClauseSyntax" Optional="true"/>
-    <Field Name="hasConstraint" Type="TemplateHasConstraintClauseSyntax" Optional="true"/>
+    <Field Name="simpleHasConstraint" Type="TemplateSimpleHasConstraintClauseSyntax" Optional="true"/>
+    <Field Name="complexHasConstraint" Type="TemplateComplexHasConstraintClauseSyntax" Optional="true"/>
     <Field Name="expressionConstraint" Type="ExpressionStatementSyntax" Optional="true"/>
   </Node>
   <Node Name="TemplateExtendsConstraintClauseSyntax" Base="SyntaxNode">
@@ -226,8 +227,8 @@
       <Kind Name="SemicolonToken"/>
     </Field>
   </Node>
-  <Node Name="TemplateHasConstraintClauseSyntax" Base="SyntaxNode">
-    <Kind Name="TemplateHasConstraintClause"/>
+  <Node Name="TemplateSimpleHasConstraintClauseSyntax" Base="SyntaxNode">
+    <Kind Name="TemplateSimpleHasConstraintClause"/>
     <Field Name="name" Type="IdentifierNameSyntax">
       <Kind Name="IdentifierName"/>
     </Field>
@@ -238,6 +239,16 @@
     <Field Name="semicolon" Type="SyntaxToken">
       <Kind Name="SemicolonToken"/>
     </Field>
+  </Node>
+  <Node Name="TemplateComplexHasConstraintClauseSyntax" Base="SyntaxNode">
+    <Kind Name="TemplateComplexHasConstraintClause"/>
+    <Field Name="name" Type="IdentifierNameSyntax">
+      <Kind Name="IdentifierName"/>
+    </Field>
+    <Field Name="hasKeyword" Type="SyntaxToken">
+      <Kind Name="HasKeyword"/>
+    </Field>
+    <Field Name="signature" Type="BaseMethodDeclarationSyntax"/>
   </Node>
   <Node Name="ConstructorInitializerSyntax" Base="SyntaxNode">
     <Kind Name="ConstructorInitializer"/>
@@ -413,6 +424,20 @@
     </Field>
     <Field Name="keyword" Type="SyntaxToken">
       <Kind Name="UsingKeyword" />
+    </Field>
+    <Field Name="staticKeyword" Type="SyntaxToken" Optional="true">
+      <Kind Name="StaticKeyword" />
+    </Field>
+    <Field Name="alias" Type="NameEqualsSyntax" Optional="true"/>
+    <Field Name="namespaceOrType" Type="TypeSyntax"/>
+    <Field Name="semicolon" Type="SyntaxToken">
+      <Kind Name="SemicolonToken"/>
+    </Field>
+  </Node>
+  <Node Name="ForwardDirectiveSyntax" Base="NamespaceElementSyntax">
+    <Kind Name="ForwardDirective"/>
+    <Field Name="keyword" Type="SyntaxToken">
+      <Kind Name="ForwardKeyword" />
     </Field>
     <Field Name="staticKeyword" Type="SyntaxToken" Optional="true">
       <Kind Name="StaticKeyword" />
@@ -1466,7 +1491,21 @@
     <Field Name="keyword" Type="SyntaxToken">
       <Kind Name="CatchKeyword"/>
     </Field>
+    <Field Name="declaration" Type="CatchClauseDeclarationSyntax" Optional="true"/>
     <Field Name="body" Type="BlockStatementSyntax"/>
+  </Node>
+  <Node Name="CatchClauseDeclarationSyntax" Base="SyntaxNode">
+    <Kind Name="CatchClauseDeclaration"/>
+    <Field Name="openParenthesis" Type="SyntaxToken">
+      <Kind Name="OpenParenToken"/>
+    </Field>
+    <Field Name="type" Type="TypeSyntax"/>
+    <Field Name="identifier" Type="SyntaxToken" Optional="true">
+      <Kind Name="IdentifierToken"/>
+    </Field>
+    <Field Name="closeParenthesis" Type="SyntaxToken">
+      <Kind Name="CloseParenToken"/>
+    </Field>
   </Node>
   <Node Name="FinallyClauseSyntax" Base="SyntaxNode">
     <Kind Name="FinallyClause"/>
@@ -1701,6 +1740,21 @@
     <Field Name="locationKeyword" Type="SyntaxToken">
       <Kind Name="LocationKeyword"/>
     </Field>
+  </Node>
+  <Node Name="DiagnosticExpressionSyntax" Base="ExpressionSyntax">
+    <Kind Name="DiagnosticExpression"/>
+    <Field Name="dollar" Type="SyntaxToken">
+      <Kind Name="DollarToken"/>
+    </Field>
+    <Field Name="severityKeyword" Type="SyntaxToken"/>
+    <Field Name="openParenthesis" Type="SyntaxToken">
+      <Kind Name="OpenParenToken"/>
+    </Field>
+    <Field Name="expression" Type="ExpressionSyntax"/>
+    <Field Name="closeParenthesis" Type="SyntaxToken">
+      <Kind Name="CloseParenToken"/>
+    </Field>
+    <Field Name="prefixTarget" Type="ExpressionSyntax" Optional="true"/>
   </Node>
   <Node Name="UnaryExpressionSyntax" Base="ExpressionSyntax">
     <Kind Name="UnaryExpression"/>

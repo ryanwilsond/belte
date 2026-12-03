@@ -81,6 +81,10 @@ internal sealed class SourceReverseMethodSymbol : SourceMemberMethodSymbol {
         return [];
     }
 
+    internal override ImmutableArray<ImmutableArray<MethodSymbol>> GetTypeParameterConstraintMethods() {
+        return [];
+    }
+
     internal sealed override ImmutableArray<TypeParameterConstraintKinds> GetTypeParameterConstraintKinds() {
         return [];
     }

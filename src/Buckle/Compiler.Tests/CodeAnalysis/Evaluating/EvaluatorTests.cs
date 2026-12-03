@@ -1514,106 +1514,106 @@ public sealed class EvaluatorTests {
         return Run();", 6)]
     // Interfaces
     [InlineData(@"
-        interface A {
+        interface A1 {
             int B();
         }
-        class C implements A {
+        class C implements A1 {
             public int B() { return 5; }
         }
-        class D implements A {
+        class D implements A1 {
             public int B() { return 10; }
         }
-        A a = new C();
+        A1 a = new C();
         return a.B();", 5)]
     [InlineData(@"
-        interface A {
+        interface A2 {
             int B();
         }
-        class C implements A {
+        class C implements A2 {
             public int B() { return 5; }
         }
-        class D implements A {
+        class D implements A2 {
             public int B() { return 10; }
         }
-        A a = new D();
+        A2 a = new D();
         return a.B();", 10)]
     [InlineData(@"
-        interface A {
+        interface A3 {
             int B();
         }
-        class C implements A {
+        class C implements A3 {
             public int B() { return 5; }
         }
-        class D implements A {
+        class D implements A3 {
             public int B() { return 10; }
         }
-        A a = new C();
+        A3 a = new C();
         C c = (C)a;
         return c.B();", 5)]
     [InlineData(@"
-        interface A {
+        interface A4 {
             int B();
         }
-        class C implements A {
+        class C implements A4 {
             public int B() { return 5; }
         }
-        class D implements A {
+        class D implements A4 {
             public int B() { return 10; }
         }
-        A a = new D();
+        A4 a = new D();
         D d = (D)a;
         return d.B();", 10)]
     // Non-Type Templates
     [InlineData(@"
-        class A<int a> {
+        class A1<int a> {
             public const int GetA() {
                 return a;
             }
         }
-        var a = new A<3>();
-        var b = new A<5>();
+        var a = new A1<3>();
+        var b = new A1<5>();
         return a.GetA();", 3)]
     [InlineData(@"
-        class A<int a> {
+        class A2<int a> {
             public const int GetA() {
                 return a;
             }
         }
-        var a = new A<3>();
-        var b = new A<5>();
+        var a = new A2<3>();
+        var b = new A2<5>();
         return b.GetA();", 5)]
     [InlineData(@"
-        class A<int a, int b> {
+        class A3<int a, int b> {
             public static int Test() {
                 return a + b;
             }
         }
-        return A<2,3>.Test();", 5)]
+        return A3<2,3>.Test();", 5)]
     [InlineData(@"
-        class A<int a, type T> {
+        class A4<int a, type T> {
             public const int GetA(T t) {
                 return a;
             }
         }
-        var a = new A<3, bool>();
-        var b = new A<5, int>();
+        var a = new A4<3, bool>();
+        var b = new A4<5, int>();
         return a.GetA(true);", 3)]
     [InlineData(@"
-        class A<int a, type T> {
+        class A5<int a, type T> {
             public const int GetA(T t) {
                 return a;
             }
         }
-        var a = new A<3, bool>();
-        var b = new A<5, int>();
+        var a = new A5<3, bool>();
+        var b = new A5<5, int>();
         return b.GetA(4);", 5)]
     [InlineData(@"
-        class A<int a> {
+        class A6<int a> {
             public const int GetA() {
                 return a;
             }
         }
-        A<3>[] arr = new A<3>[1] { new () };
+        A6<3>[] arr = new A6<3>[1] { new () };
         return arr[0].GetA();", 3)]
     [InlineData(@"
         class A {

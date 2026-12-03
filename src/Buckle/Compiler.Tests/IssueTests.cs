@@ -4984,4 +4984,346 @@ public sealed class IssueTests {
 
         AssertDiagnostics(text, diagnostics, _writer);
     }
+
+    [Fact]
+    public void Alias_AllowsMethod() {
+        var text = @"
+            using M = A.M;
+
+            public static class A {
+                public static void M() { }
+            }
+
+            M();
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void Alias_AllowsMethod2() {
+        var text = @"
+            using M = A.M;
+
+            public static class A {
+                public static void M() { }
+                public static void M(int a) { }
+            }
+
+            M();
+            M(2);
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void Alias_AllowsMethod3() {
+        var text = @"
+            global using M = A.M;
+
+            public static class A {
+                public static void M() { }
+                public static void M(int a) { }
+            }
+
+            M();
+            M(2);
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void Alias_AllowsMethodTemplate() {
+        var text = @"
+            using M = A.M<int>;
+
+            public class A {
+                public static void M<type T>() { }
+            }
+
+            M();
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void Alias_AllowsMethodTemplate2() {
+        var text = @"
+            using M = A.M;
+
+            public class A {
+                public static void M<type T>() { }
+            }
+
+            M<int>();
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void CatchBlock_CapturesException() {
+        var text = @"
+            int code = 0;
+
+            try {
+                throw new System.Exception(""7"");
+            } catch (System.Exception e) {
+                code = (int)e.Message;
+            }
+
+            return code;
+        ";
+
+        AssertValue(text, 7);
+    }
+
+    [Fact]
+    public void Interpolation_NotTreatedAsMultiline() {
+        var text = @"
+            var id = 10;
+            var a = f""{id} "";
+            return a;
+        ";
+
+        AssertValue(text, "10 ");
+    }
+
+    [Fact]
+    public void ForwardDirective_ForwardsClass() {
+        var text = @"
+            namespace A {
+                forward static B;
+
+                public static class B {
+                    public static void M() { }
+                }
+            }
+
+            namespace P {
+                using A;
+
+                public static class Program {
+                    public static void Main() {
+                        M();
+                    }
+                }
+            }
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void ForwardDirective_ForwardsNamespace() {
+        var text = @"
+            namespace A {
+                forward B;
+            }
+
+            namespace B {
+                public class C { }
+            }
+
+            namespace P {
+                using A;
+
+                public static class Program {
+                    public static void Main() {
+                        var a = new C();
+                    }
+                }
+            }
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void ForwardDirective_ForwardsAlias() {
+        var text = @"
+            namespace A {
+                forward D = C;
+
+                public class C { }
+            }
+
+            namespace P {
+                using A;
+
+                public static class Program {
+                    public static void Main() {
+                        var a = new D();
+                    }
+                }
+            }
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void ForwardDirective_PreventsCycleInGlobalUsing() {
+        var text = @"
+            global using A;
+
+            namespace A {
+                forward B;
+            }
+
+            namespace B { }
+
+            ;
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void NullAssert_SeesThroughTernary() {
+        var text = @"
+            int? a = 3;
+            int b = a is null ? 10 : Func(a);
+            return b;
+
+            int Func(int p) { return p; }
+        ";
+
+        AssertValue(text, 3);
+    }
+
+    [Fact]
+    public void HasConstraint_OrdinaryStaticMethod() {
+        var text = @"
+            class A {
+                public static int M<type $T>() where { T has static int M(); } {
+                    return T.M();
+                }
+            }
+            class H {
+                public static int M() {
+                    return 10;
+                }
+            }
+            return A.M<H>();
+        ";
+
+        AssertValue(text, 10);
+    }
+
+    [Fact]
+    public void HasConstraint_OrdinaryInstanceMethod() {
+        var text = @"
+            class A {
+                public static int M<type $T>(T p) where { T has int M(); T is notnull; } {
+                    return p.M();
+                }
+            }
+            class H {
+                public int M() {
+                    return 10;
+                }
+            }
+            return A.M<H>(new());
+        ";
+
+        AssertValue(text, 10);
+    }
+
+    [Fact]
+    public void HasConstraint_Constructor() {
+        var text = @"
+            class A {
+                public static T M<type $T>(int p) where { T has constructor(int a); T is notnull; } {
+                    return new T(p);
+                }
+            }
+            class H {
+                public const int p;
+                public constructor(int p) {
+                    this.p = p;
+                }
+            }
+            return A.M<H>(10).p;
+        ";
+
+        AssertValue(text, 10);
+    }
+
+    [Fact]
+    public void HasConstraint_Operator() {
+        var text = @"
+            class A {
+                public static T M<type $T>(T a, T b) where { T has static T operator+(T a, T b); T is notnull; } {
+                    return a + b;
+                }
+            }
+            class H {
+                public const int p;
+                public constructor(int p) {
+                    this.p = p;
+                }
+                public static H operator+(H left, H right) {
+                    return new (left.p + right.p);
+                }
+            }
+            return A.M<H>(new(10), new(15)).p;
+        ";
+
+        AssertValue(text, 25);
+    }
+
+    [Fact]
+    public void HasConstraint_Conversion() {
+        var text = @"
+            class A {
+                public static int M<type $T>(T p) where { T has static explicit operator int(T); T is notnull; } {
+                    return (int)p;
+                }
+            }
+            class H {
+                public static explicit operator int(H h) {
+                    return 10;
+                }
+            }
+            return A.M<H>(new());
+        ";
+
+        AssertValue(text, 10);
+    }
+
+    [Fact]
+    public void Insert_DuplicateLocalsErr() {
+        var text = @"
+            var a = 10;
+            $insert($codestr(""var a = 10;""));
+        ";
+
+        var diagnostics = @"
+            cannot declare a local with the name 'a' because that name is already used by a parameter in an enclosing scope
+        ";
+
+        AssertDiagnostics(text, diagnostics, _writer, checkLocations: false);
+    }
 }

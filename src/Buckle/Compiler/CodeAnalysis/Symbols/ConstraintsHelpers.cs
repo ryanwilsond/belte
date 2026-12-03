@@ -74,6 +74,7 @@ internal static partial class ConstraintsHelpers {
         CorLibrary corLibrary,
         ConsList<TemplateParameterSymbol> inProgress,
         ImmutableArray<TypeWithAnnotations> constraintTypes,
+        ImmutableArray<MethodSymbol> constraintMethods,
         bool inherited,
         Compilation currentCompilation,
         BelteDiagnosticQueue diagnostics,
@@ -82,6 +83,7 @@ internal static partial class ConstraintsHelpers {
             corLibrary,
             inProgress,
             constraintTypes,
+            constraintMethods,
             inherited,
             currentCompilation,
             diagnostics,
@@ -99,6 +101,7 @@ internal static partial class ConstraintsHelpers {
         CorLibrary corLibrary,
         ConsList<TemplateParameterSymbol> inProgress,
         ImmutableArray<TypeWithAnnotations> constraintTypes,
+        ImmutableArray<MethodSymbol> constraintMethods,
         bool inherited,
         Compilation currentCompilation,
         BelteDiagnosticQueue diagnostics,
@@ -248,10 +251,31 @@ internal static partial class ConstraintsHelpers {
             interfaces = [];
         }
 
-        if ((constraintTypes.Length == 0) && (deducedBaseType.specialType == SpecialType.Object))
-            return null;
+        if (constraintMethods.Length != 0) {
+            var constraintMethodsBuilder = ArrayBuilder<MethodSymbol>.GetInstance();
 
-        var bounds = new TypeParameterBounds(constraintTypes, interfaces, effectiveBaseClass, deducedBaseType);
+            foreach (var constraintMethod in constraintMethods) {
+                // TODO Remove duplicates/conflicts
+                constraintMethod.ForceComplete(errorLocation);
+                constraintMethodsBuilder.Add(constraintMethod);
+            }
+
+            constraintMethods = constraintMethodsBuilder.ToImmutableAndFree();
+        }
+
+        if ((constraintTypes.Length == 0) &&
+            (constraintMethods.Length == 0) &&
+            (deducedBaseType.specialType == SpecialType.Object)) {
+            return null;
+        }
+
+        var bounds = new TypeParameterBounds(
+            constraintTypes,
+            interfaces,
+            effectiveBaseClass,
+            deducedBaseType,
+            constraintMethods
+        );
 
         if (inherited)
             CheckOverrideConstraints(templateParameter, bounds, diagnostics, errorLocation);
@@ -368,7 +392,11 @@ internal static partial class ConstraintsHelpers {
                     builder.AddRange(constraintClauses);
                 }
 
-                builder[i] = TypeParameterConstraintClause.Create(constraintKind, constraint.constraintTypes);
+                builder[i] = TypeParameterConstraintClause.Create(
+                    constraintKind,
+                    constraint.constraintTypes,
+                    constraint.constraintMethods
+                );
             }
         }
 
@@ -664,7 +692,7 @@ hasRelatedInterfaces:
         ImmutableArray<BoundExpression> impliedConstraints,
         ImmutableArray<BoundExpressionOrTypeOrConstant> arguments,
         BelteDiagnosticQueue diagnostics) {
-        var args = new EvaluationArgs(substitution, arguments, diagnostics);
+        var args = new EvaluationArgs(substitution, arguments, diagnostics, location);
         var result = EvaluateConstraintCore(constraint, args, ConsList<TemplateParameterSymbol>.Empty);
 
         if (result is null) {
@@ -828,6 +856,17 @@ hasRelatedInterfaces:
                     tempDiagnostics.Free();
 
                     return new ConstantValue(!anyErrors, SpecialType.Bool);
+                case BoundKind.DiagnosticExpression:
+                    var diagnosticExpression = (BoundDiagnosticExpression)expression;
+
+                    args.diagnostics.Push(new BelteDiagnostic(
+                        new global::Diagnostics.DiagnosticInfo(diagnosticExpression.severity),
+                        args.errorLocation,
+                        diagnosticExpression.message
+                    ));
+
+                    Debug.Assert(diagnosticExpression.prefixTarget is not null);
+                    return EvaluateConstraintCore(diagnosticExpression.prefixTarget, args, templateConstantsInProgress);
                 case BoundKind.CompileTimeExpression:
                     // TODO Unfortunately we can't resolve this because we need the result now and can't run the Evaluator
                     // Any compromise?
@@ -930,6 +969,11 @@ hasRelatedInterfaces:
         var constraintTypes = ArrayBuilder<TypeWithAnnotations>.GetInstance();
         var originalConstraintTypes = templateParameter.constraintTypes;
         substitution.SubstituteConstraintTypesDistinctWithoutModifiers(originalConstraintTypes, constraintTypes);
+
+        var constraintMethods = ArrayBuilder<MethodSymbol>.GetInstance();
+        var originalConstraintMethods = templateParameter.constraintMethods;
+        substitution.SubstituteConstraintMethodsDistinct(originalConstraintMethods, constraintMethods);
+
         var hasError = false;
 
         // TODO
@@ -950,6 +994,18 @@ hasRelatedInterfaces:
                 templateParameter,
                 templateArgument,
                 constraintType,
+                ref hasError
+            );
+        }
+
+        foreach (var constraintMethod in constraintMethods) {
+            CheckConstraintMethod(
+                containingSymbol,
+                location,
+                diagnostics,
+                templateParameter,
+                templateArgument,
+                constraintMethod,
                 ref hasError
             );
         }
@@ -1070,6 +1126,48 @@ hasRelatedInterfaces:
                     return false;
             }
         }
+    }
+
+    private static void CheckConstraintMethod(
+        Symbol containingSymbol,
+        TextLocation location,
+        BelteDiagnosticQueue diagnostics,
+        TemplateParameterSymbol templateParameter,
+        TypeOrConstant templateArgument,
+        MethodSymbol constraintMethod,
+        ref bool hasError) {
+        if (templateArgument.isConstant)
+            return;
+
+        if (SatisfiesConstraintMethod(templateArgument.type.type, constraintMethod))
+            return;
+
+        diagnostics.Push(Error.HasConstraintFailed(
+            location,
+            containingSymbol.ConstructedFrom(),
+            templateParameter.name,
+            templateArgument.type.type,
+            constraintMethod
+        ));
+
+        hasError = true;
+    }
+
+    private static bool SatisfiesConstraintMethod(
+        TypeSymbol typeArgument,
+        MethodSymbol constraintMethod) {
+        var isFromSomeCompilation = typeArgument.originalDefinition.containingModule is not PEModuleSymbol;
+
+        TypeSymbol.FindPotentialImplicitImplementationMemberDeclaredInType(
+            constraintMethod,
+            implementingTypeIsFromSomeCompilation: isFromSomeCompilation,
+            typeArgument,
+            out var implicitImpl,
+            // TODO Could use closeMismatch for better diagnostics
+            out _
+        );
+
+        return implicitImpl is not null;
     }
 
     private static void CheckConstraintType(

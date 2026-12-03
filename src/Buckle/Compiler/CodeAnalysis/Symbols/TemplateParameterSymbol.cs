@@ -109,9 +109,18 @@ internal abstract class TemplateParameterSymbol : TypeSymbol {
         }
     }
 
+    internal ImmutableArray<MethodSymbol> constraintMethods {
+        get {
+            EnsureConstraintsAreResolved();
+            return GetConstraintMethods(ConsList<TemplateParameterSymbol>.Empty);
+        }
+    }
+
     internal ImmutableArray<NamedTypeSymbol> allEffectiveInterfaces => base.GetAllInterfaces();
 
     internal abstract ImmutableArray<TypeWithAnnotations> GetConstraintTypes(ConsList<TemplateParameterSymbol> inProgress);
+
+    internal abstract ImmutableArray<MethodSymbol> GetConstraintMethods(ConsList<TemplateParameterSymbol> inProgress);
 
     internal abstract NamedTypeSymbol GetEffectiveBaseClass(ConsList<TemplateParameterSymbol> inProgress);
 
@@ -128,11 +137,13 @@ internal abstract class TemplateParameterSymbol : TypeSymbol {
     }
 
     internal sealed override ImmutableArray<Symbol> GetMembers() {
-        return [];
+        // TODO Cache into a correct typed collection? This is a pretty rare code path though...
+        return constraintMethods.CastArray<Symbol>();
     }
 
     internal sealed override ImmutableArray<Symbol> GetMembers(string name) {
-        return [];
+        // TODO Cache into a dictionary? This is a pretty rare code path though...
+        return constraintMethods.WhereAsArray(m => m.name == name).CastArray<Symbol>();
     }
 
     internal sealed override ImmutableArray<NamedTypeSymbol> GetTypeMembers() {
@@ -245,6 +256,9 @@ internal abstract class TemplateParameterSymbol : TypeSymbol {
     }
 
     internal override bool Equals(TypeSymbol other, TypeCompareKind compareKind) {
+        if (other is NamedTypeTemplateParameterProxy proxy)
+            return Equals(proxy.templateParameter, compareKind);
+
         return Equals(other as TemplateParameterSymbol, compareKind);
     }
 

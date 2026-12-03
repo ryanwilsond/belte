@@ -82,6 +82,10 @@ internal sealed class IndexedTemplateParameterSymbol : TemplateParameterSymbol {
         return [];
     }
 
+    internal override ImmutableArray<MethodSymbol> GetConstraintMethods(ConsList<TemplateParameterSymbol> inProgress) {
+        return [];
+    }
+
     internal override NamedTypeSymbol GetEffectiveBaseClass(ConsList<TemplateParameterSymbol> inProgress) {
         return null;
     }

@@ -229,9 +229,7 @@ internal abstract partial class SourceOrdinaryMethodSymbol : SourceOrdinaryMetho
             ? DeclarationModifiers.None
             : inheritedAccess != DeclarationModifiers.None
                 ? inheritedAccess
-                : (containingType.IsStructType() || containingType.IsFileScoped())
-                    ? DeclarationModifiers.Public
-                    : DeclarationModifiers.Private;
+                : containingType.MemberDefaultAccessibility(SymbolKind.Method);
 
         var allowedModifiers =
               DeclarationModifiers.LowLevel
@@ -310,9 +308,7 @@ internal abstract partial class SourceOrdinaryMethodSymbol : SourceOrdinaryMetho
         return ModifierHelpers.CreateAndCheckNonTypeMemberModifiers(
             syntax.modifiers,
             containingType.isInterface,
-            (containingType.IsStructType() || containingType.IsFileScoped())
-                ? DeclarationModifiers.Public
-                : DeclarationModifiers.None,
+            defaultAccess: containingType.MemberDefaultAccessibility(SymbolKind.Method, DeclarationModifiers.None),
             allowedModifiers,
             syntax.identifier.location,
             diagnostics,
@@ -416,7 +412,7 @@ internal abstract partial class SourceOrdinaryMethodSymbol : SourceOrdinaryMetho
             diagnostics.Push(Error.AbstractInNonAbstractType(location, this, containingType));
         else if (isVirtual && containingType.isSealed)
             diagnostics.Push(Error.VirtualInSealedType(location, this, containingType));
-        else if (!_hasAnyBody && !isAbstract && !isExtern)
+        else if (!_hasAnyBody && !isAbstract && !isExtern && containingSymbol is not NamedTypeTemplateParameterProxy)
             diagnostics.Push(Error.NonAbstractMustHaveBody(location, this));
         else if (containingType.isSealed && declaredAccessibility.HasProtected() && !isOverride)
             diagnostics.Push(Warning.ProtectedInSealed(location, this));

@@ -67,6 +67,11 @@ internal abstract partial class ErrorTypeSymbol {
             return [];
         }
 
+        internal override ImmutableArray<MethodSymbol> GetConstraintMethods(
+            ConsList<TemplateParameterSymbol> inProgress) {
+            return [];
+        }
+
         internal override NamedTypeSymbol? GetEffectiveBaseClass(ConsList<TemplateParameterSymbol> inProgress) {
             return null;
         }

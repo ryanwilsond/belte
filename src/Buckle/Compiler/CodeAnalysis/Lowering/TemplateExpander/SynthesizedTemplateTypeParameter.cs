@@ -23,6 +23,10 @@ internal sealed class SynthesizedTemplateTypeParameter : WrappedTemplateParamete
         return underlyingTemplateParameter.GetConstraintTypes(inProgress);
     }
 
+    internal override ImmutableArray<MethodSymbol> GetConstraintMethods(ConsList<TemplateParameterSymbol> inProgress) {
+        return underlyingTemplateParameter.GetConstraintMethods(inProgress);
+    }
+
     internal override TypeSymbol GetDeducedBaseType(ConsList<TemplateParameterSymbol> inProgress) {
         return underlyingTemplateParameter.GetDeducedBaseType(inProgress);
     }

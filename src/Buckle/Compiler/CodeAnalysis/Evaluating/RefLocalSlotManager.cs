@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Reflection.Emit;
 using Buckle.CodeAnalysis.CodeGeneration;
 using Buckle.CodeAnalysis.Symbols;
@@ -17,7 +18,9 @@ internal sealed class RefLocalSlotManager : LocalSlotManager {
         if (!isSlotReusable || !_freeSlots.TryPop(new LocalSignature(type, constraints), out var local))
             local = DeclareLocalImpl(localBuilder, type, symbol, name, kind, constraints);
 
-        _localMap.Add(symbol, local);
+        if (!_localMap.TryAdd(symbol, local))
+            Debug.Assert(false);
+
         return local;
     }
 

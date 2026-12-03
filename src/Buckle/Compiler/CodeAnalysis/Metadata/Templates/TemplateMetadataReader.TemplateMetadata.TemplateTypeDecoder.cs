@@ -182,13 +182,6 @@ internal sealed partial class TemplateMetadataReader {
                 return _methodIndexes;
             }
 
-            internal TemplateMethodDecoder GetMethodDecoder(uint index) {
-                if (index >= _metadata._methodTableCount)
-                    return null;
-
-                return _metadata._methodTable[index];
-            }
-
             internal BoundExpression[] DecodeConstraints() {
                 if (_readConstraints)
                     return _constraints;
@@ -332,6 +325,12 @@ internal sealed partial class TemplateMetadataReader {
                             constraintTypes[j] = ReadTypeSymbol(kind, _reader);
                         }
 
+                        var constraintMethodCount = _reader.ReadUInt16();
+                        var constraintMethods = new uint[constraintMethodCount];
+
+                        for (var j = 0; j < constraintMethodCount; j++)
+                            constraintMethods[j] = _reader.ReadUInt32();
+
                         _templateParameters[i] = new TemplateParameterInfo(
                             name,
                             attributes,
@@ -339,7 +338,8 @@ internal sealed partial class TemplateMetadataReader {
                             underlyingType,
                             defaultValue,
                             customAttributes,
-                            constraintTypes
+                            constraintTypes,
+                            constraintMethods
                         );
                     }
 

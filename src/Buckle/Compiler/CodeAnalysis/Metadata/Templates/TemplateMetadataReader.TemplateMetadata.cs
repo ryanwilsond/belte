@@ -583,7 +583,6 @@ internal sealed partial class TemplateMetadataReader {
                     var namespaceNameSize = _reader.ReadUInt32();
                     var namespaceName = Encoding.UTF8.GetString(_reader.ReadBytes((int)namespaceNameSize));
                     var assemblyIndex = _reader.ReadUInt32();
-                    var isNested = _reader.ReadBoolean();
                     var containingTypeIndex = _reader.ReadUInt32();
 
                     if (_reader.BaseStream.Position != startPosition + entrySize) {
@@ -605,7 +604,6 @@ internal sealed partial class TemplateMetadataReader {
                         flags,
                         namespaceName,
                         assemblyIndex,
-                        isNested,
                         containingTypeIndex
                     );
                 }
@@ -654,14 +652,32 @@ internal sealed partial class TemplateMetadataReader {
                     ? MetadataHelpers.UnmangleMetadataNameForArity(entry.name, entry.arity)
                     : entry.name;
 
+                if ((entry.flags & TemplateMetadataWriter.TypeFlags.IsTemplateProxy) != 0) {
+                    var templateParameters = containingType.GetMemberTemplateParameters();
+                    TemplateParameterSymbol found = null;
+
+                    foreach (var candidate in templateParameters) {
+                        if (candidate.name == unmangledName) {
+                            Debug.Assert(found is null);
+                            found = candidate;
+#if !DEBUG
+                            break;
+#endif
+                        }
+                    }
+
+                    Debug.Assert(found is not null && !found.IsErrorSymbol());
+                    var proxy = new NamedTypeTemplateParameterProxy(found);
+                    _resolvedTypeTable[index] = proxy;
+                    return proxy;
+                }
+
                 var nestedTypes = containingType.GetTypeMembers(unmangledName);
                 NamedTypeSymbol foundType = null;
 
                 foreach (var candidate in nestedTypes) {
                     if (candidate.arity == entry.arity) {
-#if DEBUG
                         Debug.Assert(foundType is null);
-#endif
                         foundType = candidate;
 #if !DEBUG
                         break;
@@ -793,8 +809,11 @@ internal sealed partial class TemplateMetadataReader {
             for (uint i = 0; i < _typeTable.Length; i++) {
                 var typeEntry = _typeTable[i];
 
-                if (typeEntry.isNested && typeEntry.containingTypeIndex == typeIndex)
+                if (typeEntry.isNested &&
+                    typeEntry.containingTypeIndex == typeIndex &&
+                    (typeEntry.flags & TemplateMetadataWriter.TypeFlags.IsTemplateProxy) == 0) {
                     builder.Add((NamedTypeSymbol)ResolveType(i));
+                }
             }
 
             return builder.ToImmutableAndFree();

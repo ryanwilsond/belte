@@ -80,7 +80,10 @@ internal sealed partial class MethodCompiler : SymbolVisitor<TypeCompilationStat
 
     internal bool evaluating => _compilation.options.buildMode.Evaluating();
 
-    internal bool allowNonTypeTemplates => _compilation.options.buildMode.SupportsNonTypeTemplates();
+    // TODO Experimental: Evaluator resolves non-type templates at runtime
+    // Mostly works but currently breaks with compile-time has method constraints
+    // internal bool allowNonTypeTemplates => _compilation.options.buildMode.SupportsNonTypeTemplates();
+    internal bool allowNonTypeTemplates => false;
 
     internal static BoundProgram CompileMethodBodies(
         Compilation compilation,
@@ -331,13 +334,32 @@ internal sealed partial class MethodCompiler : SymbolVisitor<TypeCompilationStat
 
             foreach (var (method, body) in templateMethods) {
                 if (body is not null) {
+                    // TODO Need to consider combining the constant folding pass into the optimizer pass
+                    // This would reduce tree traversals, but could actually end up being more expensive
+                    // because during the constant folding loop in compile-time-expression expansion,
+                    // the optimizer checks are unnecessary
                     var foldedBody = ConstantFoldingPass.Fold(
-                        method,
                         body,
                         emptyMap,
                         out _,
                         _diagnostics
                     );
+
+                    foldedBody = (BoundBlockStatement)Optimizer.Optimize(
+                        _compilation,
+                        foldedBody,
+                        out var _1,
+                        performPureMethodInlining: false
+                    );
+
+                    foldedBody = Optimizer.RemoveDeadCode(
+                        _compilation,
+                        method,
+                        foldedBody,
+                        BelteDiagnosticQueue.Discarded
+                    );
+
+                    Debug.Assert(!_1);
 
                     _lazyExpandedTemplateMethods[method] = foldedBody;
                 }
@@ -502,7 +524,6 @@ internal sealed partial class MethodCompiler : SymbolVisitor<TypeCompilationStat
                     var cctor = staticConstructors[i];
 
                     var foldedBody = ConstantFoldingPass.Fold(
-                        cctor,
                         _methodBodies[cctor],
                         constantMap,
                         out var madeProgress,
@@ -529,7 +550,6 @@ internal sealed partial class MethodCompiler : SymbolVisitor<TypeCompilationStat
         foreach (var (method, body) in _methodBodies) {
             if (body is not null) {
                 var foldedBody = ConstantFoldingPass.Fold(
-                    method,
                     body,
                     constantMap,
                     out _,
@@ -596,10 +616,12 @@ internal sealed partial class MethodCompiler : SymbolVisitor<TypeCompilationStat
         }
 
         templateExpander.SetInitialMethodRewriteMap(initialMethodRewriteMapBuilder.ToImmutable());
+        var invalidatedMethodLayouts = new List<(MethodSymbol, BoundBlockStatement)>();
 
         foreach (var (method, body) in _methodBodies) {
             if (body is not null &&
                 templateExpander.TryInitialMethodBodyRewrite(method, body, out var newMethod, out var newBody)) {
+
                 if (_diagnostics.AnyErrors())
                     return;
 
@@ -610,6 +632,8 @@ internal sealed partial class MethodCompiler : SymbolVisitor<TypeCompilationStat
 
                     if (!_methodBodies.TryUpdate(method, newBody, body))
                         throw ExceptionUtilities.Unreachable();
+                    else
+                        invalidatedMethodLayouts.Add((method, newBody));
                 } else {
                     _lazyExpandedTemplateMethods.Add(newMethod, newBody);
                 }
@@ -629,6 +653,25 @@ internal sealed partial class MethodCompiler : SymbolVisitor<TypeCompilationStat
         }
 
         templateExpander.ResolveTemplates(builder.ToImmutable());
+
+        foreach (var synthesizedTemplate in _lazyExpandedTemplateTypes)
+            EvaluatorTypeLayoutVisitor.CreateTypeLayouts(_typeLayouts, synthesizedTemplate);
+
+        if (evaluating) {
+            foreach (var (method, body) in invalidatedMethodLayouts) {
+                var newBody = EvaluatorSlotRewriter.Rewrite(
+                    _compilation,
+                    method,
+                    body,
+                    _typeLayouts,
+                    _compilation.previous?.boundProgram,
+                    out var slotManager
+                );
+
+                _methodBodies.TryUpdate(method, newBody, body);
+                _methodLayouts.TryUpdate(method, slotManager, _methodLayouts[method]);
+            }
+        }
     }
 
     private void InjectSequencePoints() {

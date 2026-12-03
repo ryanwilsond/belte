@@ -230,6 +230,36 @@ internal class TemplateMap {
         }
     }
 
+    internal void SubstituteConstraintMethodsDistinct(
+        ImmutableArray<MethodSymbol> original,
+        ArrayBuilder<MethodSymbol> result) {
+        if (original.Length == 0) {
+            return;
+        } else if (original.Length == 1) {
+            var method = original[0];
+            result.Add(SubstituteMethod(method));
+        } else {
+            var map = PooledDictionary<MethodSymbol, int>.GetInstance();
+
+            foreach (var method in original) {
+                var substituted = SubstituteMethod(method);
+
+                if (!map.TryGetValue(substituted, out var mergeWith)) {
+                    map.Add(substituted, result.Count);
+                    result.Add(substituted);
+                } else {
+                    result[mergeWith] = substituted;
+                }
+            }
+
+            map.Free();
+        }
+
+        MethodSymbol SubstituteMethod(MethodSymbol method) {
+            return new SubstitutedMethodSymbol(method.containingType, this, method);
+        }
+    }
+
     internal NamedTypeSymbol SubstituteTypeDeclaration(NamedTypeSymbol previous) {
         var newContainingType = SubstituteNamedType(previous.containingType);
 

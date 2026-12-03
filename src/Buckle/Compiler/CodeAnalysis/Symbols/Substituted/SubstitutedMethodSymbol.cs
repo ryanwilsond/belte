@@ -26,6 +26,9 @@ internal class SubstitutedMethodSymbol : WrappedMethodSymbol {
     internal SubstitutedMethodSymbol(NamedTypeSymbol containingType, MethodSymbol originalDefinition)
         : this(containingType, containingType.templateSubstitution, originalDefinition, null) { }
 
+    internal SubstitutedMethodSymbol(NamedTypeSymbol containingType, TemplateMap map, MethodSymbol originalDefinition)
+        : this(containingType, map, originalDefinition, null) { }
+
     private protected SubstitutedMethodSymbol(
         NamedTypeSymbol containingType,
         TemplateMap map,

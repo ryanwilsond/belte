@@ -887,6 +887,10 @@ internal sealed partial class LocalFunctionRewriter : MethodToClassRewriter {
             body = Lowerer.Flatten(synthesizedMethod, body);
             body = Optimizer.RemoveDeadCode(_compilationState.compilation, synthesizedMethod, body, _diagnostics);
 
+#if DEBUG
+            DebugBoundTreeVisitor.EnsureNoReusedLocals(body);
+#endif
+
             var controlFlowGraph = ControlFlowGraph.Create(_compilationState.compilation, synthesizedMethod, body);
             var assignments = controlFlowGraph.CheckDefiniteAssignment(_compilationState.compilation, _diagnostics);
 

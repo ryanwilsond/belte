@@ -9,17 +9,16 @@ internal sealed class TypeParameterBounds {
         ImmutableArray<TypeWithAnnotations> constraintTypes,
         ImmutableArray<NamedTypeSymbol> interfaces,
         NamedTypeSymbol effectiveBaseClass,
-        TypeSymbol deducedBaseType) {
+        TypeSymbol deducedBaseType,
+        ImmutableArray<MethodSymbol> methods) {
         this.constraintTypes = constraintTypes;
         this.interfaces = interfaces;
         this.effectiveBaseClass = effectiveBaseClass;
         this.deducedBaseType = deducedBaseType;
+        this.methods = methods;
     }
 
-    private TypeParameterBounds() {
-        effectiveBaseClass = null;
-        deducedBaseType = null;
-    }
+    private TypeParameterBounds() { }
 
     internal ImmutableArray<TypeWithAnnotations> constraintTypes { get; }
 
@@ -28,4 +27,6 @@ internal sealed class TypeParameterBounds {
     internal NamedTypeSymbol effectiveBaseClass { get; }
 
     internal TypeSymbol deducedBaseType { get; }
+
+    internal ImmutableArray<MethodSymbol> methods { get; }
 }

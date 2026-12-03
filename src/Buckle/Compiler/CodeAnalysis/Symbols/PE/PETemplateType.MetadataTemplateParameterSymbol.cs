@@ -6,6 +6,8 @@ using Buckle.CodeAnalysis.Text;
 using Buckle.Diagnostics;
 using TemplateTypeDecoder = Buckle.CodeAnalysis.TemplateMetadataReader.TemplateMetadata.TemplateTypeDecoder;
 using TemplateMethodDecoder = Buckle.CodeAnalysis.TemplateMetadataReader.TemplateMetadata.TemplateMethodDecoder;
+using TemplateDecoder = Buckle.CodeAnalysis.TemplateMetadataReader.TemplateMetadata.TemplateDecoder;
+using Microsoft.CodeAnalysis.PooledObjects;
 
 namespace Buckle.CodeAnalysis.Symbols;
 
@@ -20,6 +22,8 @@ internal sealed partial class PETemplateType {
         private readonly TypeOrConstant _defaultValue;
         private readonly ImmutableArray<AttributeData> _attributes;
         private readonly ImmutableArray<TypeWithAnnotations> _constraintTypes;
+        private readonly uint[] _constraintMethodIndices;
+        private readonly TemplateDecoder _decoder;
 
         private TypeParameterBounds _lazyBounds = TypeParameterBounds.Unset;
 
@@ -34,6 +38,7 @@ internal sealed partial class PETemplateType {
             containingModule = definingNamedType.containingPEModule;
 
             var info = decoder.DecodeTemplateParameter(ordinal);
+            _decoder = decoder;
 
             _name = info.name;
             _flags = info.attributes;
@@ -42,6 +47,7 @@ internal sealed partial class PETemplateType {
             _defaultValue = info.defaultValue;
             _attributes = info.customAttributes.ToImmutableArray();
             _constraintTypes = info.constraintTypes.SelectAsArray(t => new TypeWithAnnotations(t));
+            _constraintMethodIndices = info.constraintMethods;
         }
 
         internal MetadataTemplateParameterSymbol(
@@ -62,6 +68,7 @@ internal sealed partial class PETemplateType {
             containingModule = ((PETemplateType)definingMethod.containingType).containingPEModule;
 
             var info = decoder.DecodeTemplateParameter(ordinal);
+            _decoder = decoder;
 
             _name = info.name;
             _flags = info.attributes;
@@ -70,6 +77,7 @@ internal sealed partial class PETemplateType {
             _defaultValue = info.defaultValue;
             _attributes = info.customAttributes.ToImmutableArray();
             _constraintTypes = info.constraintTypes.SelectAsArray(t => new TypeWithAnnotations(t));
+            _constraintMethodIndices = info.constraintMethods;
         }
 
         internal MetadataTemplateParameterSymbol(
@@ -161,6 +169,26 @@ internal sealed partial class PETemplateType {
             return _constraintTypes;
         }
 
+        private ImmutableArray<MethodSymbol> GetDeclaredConstraintMethods(
+            ConsList<PETemplateParameterSymbol> inProgress) {
+            if (_constraintMethodIndices.Length == 0)
+                return [];
+
+            var builder = ArrayBuilder<MethodSymbol>.GetInstance();
+            var proxy = new NamedTypeTemplateParameterProxy(this);
+
+            foreach (var index in _constraintMethodIndices) {
+                var methodDecoder = _decoder.GetMethodDecoder(index);
+
+                if (_symbolToLink is null)
+                    builder.Add(new MetadataMethodSymbol(proxy, methodDecoder));
+                else
+                    builder.Add(new MetadataMethodSymbol(proxy, methodDecoder, _symbolToLink));
+            }
+
+            return builder.ToImmutableAndFree();
+        }
+
         internal override ImmutableArray<NamedTypeSymbol> GetInterfaces(ConsList<TemplateParameterSymbol> inProgress) {
             var bounds = GetBounds(inProgress);
             return (bounds is not null) ? bounds.interfaces : [];
@@ -182,6 +210,12 @@ internal sealed partial class PETemplateType {
             return (bounds is not null) ? bounds.constraintTypes : [];
         }
 
+        internal override ImmutableArray<MethodSymbol> GetConstraintMethods(
+            ConsList<TemplateParameterSymbol> inProgress) {
+            var bounds = GetBounds(inProgress);
+            return (bounds is not null) ? bounds.methods : [];
+        }
+
         internal override NamedTypeSymbol GetEffectiveBaseClass(ConsList<TemplateParameterSymbol> inProgress) {
             var bounds = GetBounds(inProgress);
             return (bounds is not null) ? bounds.effectiveBaseClass : GetDefaultBaseType();
@@ -195,6 +229,7 @@ internal sealed partial class PETemplateType {
         private TypeParameterBounds GetBounds(ConsList<TemplateParameterSymbol> inProgress) {
             if (_lazyBounds == TypeParameterBounds.Unset) {
                 var constraintTypes = GetDeclaredConstraintTypes(ConsList<PETemplateParameterSymbol>.Empty);
+                var constraintMethods = GetDeclaredConstraintMethods(ConsList<PETemplateParameterSymbol>.Empty);
                 var diagnostics = BelteDiagnosticQueue.GetInstance();
 
                 var inherited = (_containingSymbol.kind == SymbolKind.Method) &&
@@ -204,6 +239,7 @@ internal sealed partial class PETemplateType {
                     containingAssembly.corLibrary,
                     inProgress.Prepend(this),
                     constraintTypes,
+                    constraintMethods,
                     inherited,
                     null,
                     diagnostics,

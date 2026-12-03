@@ -7,7 +7,7 @@ Docs/Pages: [ryanwilsond.github.io/belte](https://ryanwilsond.github.io/belte/)
 ## Tools Needed for Building
 
 - [GNU Make](https://gnuwin32.sourceforge.net/packages/make.htm)
-- [.NET SDK 10.0 and .NET Runtime 10.0](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)
+- [.NET SDK 11.0 and .NET Runtime 11.0](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)
 
 Note the [global.json](global.json) specifies a specific .NET version.
 

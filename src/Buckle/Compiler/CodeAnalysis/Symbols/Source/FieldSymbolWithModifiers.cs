@@ -27,7 +27,7 @@ internal abstract class FieldSymbolWithModifiers : FieldSymbol, IAttributeTarget
     internal override bool isFixedSizeBuffer => false;
 
     internal sealed override Accessibility declaredAccessibility
-        => ModifierHelpers.EffectiveAccessibility(_modifiers, containingType.IsFileScoped());
+        => ModifierHelpers.EffectiveAccessibility(_modifiers, containingType.MemberDefaultToPublic(SymbolKind.Field));
 
     private protected abstract DeclarationModifiers _modifiers { get; }
 

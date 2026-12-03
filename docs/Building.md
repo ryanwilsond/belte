@@ -7,7 +7,7 @@
 **Required Tools**
 
 - [GNU Make](https://gnuwin32.sourceforge.net/packages/make.htm)
-- [.NET SDK 10.0 and .NET Runtime 10.0](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)
+- [.NET SDK 11.0 and .NET Runtime 11.0](https://dotnet.microsoft.com/en-us/download/dotnet/11.0)
 
 ## Building for Windows
 

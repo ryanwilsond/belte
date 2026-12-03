@@ -2203,6 +2203,8 @@ internal partial class Binder {
                     return BindTypeExpression((TypeExpressionSyntax)node, diagnostics);
                 case SyntaxKind.LocationExpression:
                     return BindLocationExpression((LocationExpressionSyntax)node);
+                case SyntaxKind.DiagnosticExpression:
+                    return BindDiagnosticExpression((DiagnosticExpressionSyntax)node, diagnostics);
                 case SyntaxKind.LateIdentifierName:
                     return BindLateIdentifierName((LateIdentifierName)node, diagnostics);
                 case SyntaxKind.NonNullableType:
@@ -4365,6 +4367,30 @@ internal partial class Binder {
         SyntaxNode typeSyntax,
         bool wasTargetTyped,
         BelteDiagnosticQueue diagnostics) {
+        if (templateParameter.isCompileTimeType) {
+            var proxy = new NamedTypeTemplateParameterProxy(templateParameter);
+
+            if (proxy.instanceConstructors.Length > 0) {
+                var tempDiagnostics = BelteDiagnosticQueue.GetInstance();
+
+                var result = BindClassCreationExpression(
+                    node,
+                    templateParameter.name,
+                    node,
+                    proxy,
+                    analyzedArguments,
+                    tempDiagnostics
+                );
+
+                if (tempDiagnostics.AnyErrors()) {
+                    tempDiagnostics.Free();
+                } else {
+                    diagnostics.PushRangeAndFree(tempDiagnostics);
+                    return result;
+                }
+            }
+        }
+
         if (TemplateParameterHasParameterlessConstructor(node, templateParameter, diagnostics)) {
             if (analyzedArguments.arguments.Count > 0)
                 diagnostics.Push(Error.NewTemplateWithArguments(node.location, templateParameter));
@@ -4835,9 +4861,21 @@ internal partial class Binder {
                     );
                 }
 
-                expression = BindNonMethod(node, symbol, diagnostics, lookupResult.kind, indexed, isError);
+                expression = BindNonMethodOrMethodAlias(node, symbol, diagnostics, lookupResult.kind, indexed, isError);
 
-                if (!isNamedType && (hasTemplateArguments || node.kind == SyntaxKind.TemplateName)) {
+                if (expression is BoundMethodGroup methodGroup &&
+                    (methodGroup.flags & BoundMethodGroupFlags.FromAlias) != 0) {
+                    // Alias only stores the first method but we actually want the entire group
+                    expression = PopulateMethodGroupFromAlias(
+                        node,
+                        methodGroup,
+                        called,
+                        indexed,
+                        templateArguments,
+                        isError,
+                        diagnostics
+                    );
+                } else if (!isNamedType && (hasTemplateArguments || node.kind == SyntaxKind.TemplateName)) {
                     expression = new BoundErrorExpression(
                         node,
                         LookupResultKind.WrongTemplate,
@@ -4873,6 +4911,46 @@ internal partial class Binder {
 
         lookupResult.Free();
         return expression;
+    }
+
+    private BoundMethodGroup PopulateMethodGroupFromAlias(
+        SyntaxNode node,
+        BoundMethodGroup methodGroup,
+        bool called,
+        bool indexed,
+        AnalyzedArguments templateArguments,
+        bool isError,
+        BelteDiagnosticQueue diagnostics) {
+        Debug.Assert(methodGroup.methods.Length == 1 && methodGroup.methods[0].isStatic);
+        var left = new BoundTypeExpression(node, null, null, methodGroup.methods[0].containingType);
+
+        var populated = (BoundMethodGroup)BindMemberAccessWithBoundLeft(
+            node,
+            left,
+            SyntaxFactory.IdentifierName(methodGroup.name),
+            operatorToken: SyntaxFactory.Token(SyntaxKind.PeriodToken),
+            called,
+            indexed,
+            diagnostics
+        );
+
+        Debug.Assert(isError || templateArguments is null || methodGroup.templateArguments.Length == 0);
+
+        return new BoundMethodGroup(
+            methodGroup.syntax,
+            methodGroup.name,
+            populated.methods,
+            templateArguments is null || (isError && !methodGroup.templateArguments.IsDefaultOrEmpty)
+                ? methodGroup.templateArguments
+                : templateArguments.arguments.Select(a => a.typeOrConstant).ToImmutableArray(),
+            methodGroup.lookupSymbol,
+            methodGroup.lookupError,
+            methodGroup.flags & ~BoundMethodGroupFlags.FromAlias,
+            methodGroup.functionType,
+            methodGroup.receiver,
+            methodGroup.resultKind,
+            isError
+        );
     }
 
     private static bool FallBackOnDiscard(IdentifierNameSyntax node) {
@@ -4966,7 +5044,7 @@ internal partial class Binder {
         return null;
     }
 
-    private BoundExpression BindNonMethod(
+    private BoundExpression BindNonMethodOrMethodAlias(
         SimpleNameSyntax node,
         Symbol symbol,
         BelteDiagnosticQueue diagnostics,
@@ -5019,7 +5097,23 @@ internal partial class Binder {
                     var alias = (AliasSymbol)symbol;
                     return alias.target switch {
                         TypeSymbol typeSymbol => new BoundTypeExpression(node, null, alias, typeSymbol, isError),
-                        NamespaceSymbol namespaceSymbol => new BoundNamespaceExpression(node, namespaceSymbol, alias, isError),
+                        NamespaceSymbol namespaceSymbol => new BoundNamespaceExpression(
+                            node,
+                            namespaceSymbol,
+                            alias,
+                            isError
+                        ),
+                        MethodSymbol method => new BoundMethodGroup(
+                            node,
+                            method.name,
+                            [method],
+                            alias.templateArguments,
+                            lookupSymbol: null,
+                            lookupError: null,
+                            flags: BoundMethodGroupFlags.FromAlias,
+                            receiver: null,
+                            resultKind: LookupResultKind.Viable
+                        ),
                         _ => throw ExceptionUtilities.UnexpectedValue(alias.target.kind),
                     };
                 }
@@ -5614,6 +5708,51 @@ internal partial class Binder {
         );
     }
 
+    private BoundExpression BindDiagnosticExpression(
+        DiagnosticExpressionSyntax node,
+        BelteDiagnosticQueue diagnostics) {
+        var severity = node.severityKeyword.kind switch {
+            SyntaxKind.ErrorKeyword => DiagnosticSeverity.Error,
+            SyntaxKind.WarningKeyword => DiagnosticSeverity.Warning,
+            SyntaxKind.InfoKeyword => DiagnosticSeverity.Info,
+            _ => throw ExceptionUtilities.UnexpectedValue(node.severityKeyword.kind)
+        };
+
+        var expression = BindExpression(node.expression, diagnostics);
+        var stringType = compilation.GetSpecialType(SpecialType.String);
+        var conversion = conversions.ClassifyImplicitConversionFromExpression(expression, stringType);
+
+        if (!conversion.exists) {
+            GenerateImplicitConversionError(diagnostics, node.expression, conversion, expression, stringType);
+            return ErrorExpression(node, expression);
+        } else {
+            expression = CreateConversion(expression, conversion, stringType, diagnostics);
+        }
+
+        if (expression.constantValue is null) {
+            if (!expression.hasErrors)
+                diagnostics.Push(Error.ConstantExpected(node.expression.location));
+
+            return ErrorExpression(node, expression);
+        }
+
+        diagnostics.Push(
+            new BelteDiagnostic(new DiagnosticInfo(severity), node.location, (string)expression.constantValue.value)
+        );
+
+        if (node.prefixTarget is null) {
+            if (node.parent.kind != SyntaxKind.ExpressionStatement) {
+                diagnostics.Push(Error.DiagnosticExpressionRequiresTarget(node.location));
+                return ErrorExpression(node);
+            } else {
+                // Just some sentinel that BindExpressionStatement checks for for this specific case
+                return new BoundValuePlaceholder(node, null);
+            }
+        }
+
+        return BindExpression(node.prefixTarget, diagnostics);
+    }
+
     private BoundExpression BindLateIdentifierName(LateIdentifierName node, BelteDiagnosticQueue diagnostics) {
         if (containingMember is not MethodSymbol m || !m.shouldExpand) {
             diagnostics.Push(Error.LateIdentifierMustBeInExpand(node.location));
@@ -6079,7 +6218,7 @@ internal partial class Binder {
     }
 
     private BoundExpression BindMemberAccessWithBoundLeft(
-        ExpressionSyntax node,
+        SyntaxNode node,
         BoundExpression boundLeft,
         SimpleNameSyntax right,
         SyntaxToken operatorToken,
@@ -6235,6 +6374,42 @@ internal partial class Binder {
                                     diagnostics
                                 );
                             } else if (lookupResult.isClear) {
+                                var templateParameter = (TemplateParameterSymbol)leftType;
+
+                                if (templateParameter.isCompileTimeType) {
+                                    lookupResult.Clear();
+
+                                    LookupMembersInClass(
+                                        lookupResult,
+                                        leftType,
+                                        rightName,
+                                        rightArity,
+                                        basesBeingResolved: null,
+                                        options,
+                                        this,
+                                        node.location,
+                                        diagnose: true
+                                    );
+
+                                    if (lookupResult.isMultiViable) {
+                                        result = BindMemberOfType(
+                                            node,
+                                            right,
+                                            rightName,
+                                            rightArity,
+                                            indexed,
+                                            boundLeft,
+                                            templateArgumentsSyntax,
+                                            templateArguments,
+                                            lookupResult,
+                                            BoundMethodGroupFlags.None,
+                                            diagnostics
+                                        );
+
+                                        break;
+                                    }
+                                }
+
                                 diagnostics.Push(Error.LookupInTemplateVariable(boundLeft.syntax.location, leftType));
                                 return ErrorExpression(node, LookupResultKind.NotAValue, boundLeft);
                             }
@@ -6437,6 +6612,9 @@ internal partial class Binder {
         BoundExpression receiver,
         BoundExpression access,
         BelteDiagnosticQueue diagnostics) {
+        if (!IsInstanceReceiver(receiver))
+            return access;
+
         var receiverType = receiver.Type();
 
         if (!isConditional) {
@@ -7235,7 +7413,13 @@ internal partial class Binder {
 
             invocations.Free();
         } else {
-            var boundExpression = BindMethodGroup(node.expression, true, false, diagnostics);
+            var boundExpression = BindMethodGroup(
+                node.expression,
+                called: true,
+                indexed: false,
+                diagnostics
+            );
+
             result = BindArgumentsAndInvocation(node, boundExpression, analyzedArguments, diagnostics);
         }
 

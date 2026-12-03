@@ -93,6 +93,11 @@ internal class SharedExpander : BoundTreeExpander {
         return false;
     }
 
+    private protected override List<BoundStatement> ExpandBlockStatement(BoundBlockStatement statement) {
+        _localNames.AddRange(statement.locals.Select(l => l.name));
+        return base.ExpandBlockStatement(statement);
+    }
+
     private protected override List<BoundStatement> ExpandValuePlaceholder(
         BoundValuePlaceholder expression,
         out BoundExpression replacement,

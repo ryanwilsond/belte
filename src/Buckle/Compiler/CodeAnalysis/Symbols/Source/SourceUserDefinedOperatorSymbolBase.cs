@@ -16,7 +16,7 @@ internal abstract class SourceUserDefinedOperatorSymbolBase : SourceOrdinaryMeth
         TypeSymbol explicitInterfaceType,
         string name,
         bool isCompoundAssignmentOrIncrementAssignment,
-        SourceMemberContainerTypeSymbol containingType,
+        NamedTypeSymbol containingType,
         TextLocation location,
         BelteSyntaxNode syntax,
         RefKind refKind,
@@ -64,7 +64,7 @@ internal abstract class SourceUserDefinedOperatorSymbolBase : SourceOrdinaryMeth
                 diagnostics.Push(Error.ExternCannotHaveBody(location, this));
             else
                 diagnostics.Push(Error.AbstractCannotHaveBody(location, this));
-        } else if (!hasAnyBody && !isAbstract && !isExtern) {
+        } else if (!hasAnyBody && !isAbstract && !isExtern && containingSymbol is not NamedTypeTemplateParameterProxy) {
             diagnostics.Push(Error.NonAbstractMustHaveBody(location, this));
         } else if (isOverride && (isNew || isVirtual)) {
             diagnostics.Push(Error.ConflictingOverrideModifiers(location, this));
@@ -95,6 +95,10 @@ internal abstract class SourceUserDefinedOperatorSymbolBase : SourceOrdinaryMeth
     }
 
     internal override ImmutableArray<ImmutableArray<TypeWithAnnotations>> GetTypeParameterConstraintTypes() {
+        return [];
+    }
+
+    internal override ImmutableArray<ImmutableArray<MethodSymbol>> GetTypeParameterConstraintMethods() {
         return [];
     }
 
@@ -519,9 +523,7 @@ internal abstract class SourceUserDefinedOperatorSymbolBase : SourceOrdinaryMeth
 
         var defaultAccess = inInterface && !isExplicitInterfaceImplementation
             ? DeclarationModifiers.Public
-            : (containingType.IsStructType() || containingType.IsFileScoped())
-                ? DeclarationModifiers.Public
-                : DeclarationModifiers.Private;
+            : containingType.MemberDefaultAccessibility(SymbolKind.Method);
 
         var allowedModifiers = DeclarationModifiers.Extern
                              | DeclarationModifiers.LowLevel

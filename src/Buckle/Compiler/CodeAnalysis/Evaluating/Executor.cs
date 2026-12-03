@@ -164,6 +164,7 @@ internal sealed partial class Executor : ModuleBuilder {
             GraphicsHandler = new GraphicsHandler(null, false, false);
 
         var mainMethod = GetEntryPoint();
+        Debug.Assert(mainMethod is not null);
 
         if (_graphicsEnabled && _graphicsInitialized && _program.updatePoint is not null) {
             var updateMethod = _programType.GetMethod(
@@ -261,9 +262,8 @@ internal sealed partial class Executor : ModuleBuilder {
     private MethodInfo GetEntryPointCore(string name) {
         return _programType.GetMethod(
             name,
-            _programNamedType.isStatic
-                ? BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static
-                : BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance
+            // TODO Check whether program is instance or static?
+            BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance
         );
     }
 
@@ -435,7 +435,10 @@ internal sealed partial class Executor : ModuleBuilder {
         type.VisitType(VisitTypePredicate, sawNonNullableReferenceType, canDigThroughNullable: false);
 
         if ((bool)sawNonNullableReferenceType) {
-            var nullabilityAttribute = _compilation.GetWellKnownType(WellKnownType.Belte_NullabilityAttribute);
+            var nullabilityAttribute = _compilation.GetWellKnownType(
+                WellKnownType.Belte_CompilerServices_NullabilityAttribute
+            );
+
             var val = nullabilityAttribute.IsErrorType() ? (int)ThreeState.True : (int)ThreeState.False;
             // TODO Failure to emit diagnostic?
             return val != (int)ThreeState.True;
@@ -990,8 +993,12 @@ internal sealed partial class Executor : ModuleBuilder {
         foreach (var type in _topLevelTypes)
             CreateTypeBuilderAndBases(type);
 
-        foreach (var type in _linearNestedTypes)
-            CreateTypeBuilderAndBases(type);
+        foreach (var type in _linearNestedTypes) {
+            // This is for $exec where we want to only emit a nested type but not the parent
+            // so we lift it outside of it's parent making it non-nested
+            if (!_types.ContainsKey(type.containingType.originalDefinition))
+                CreateTypeBuilderAndBases(type);
+        }
 
         if (_compilation.options.concurrentBuild) {
             var maxParallels = _compilation.options.maxCoreCount;
@@ -1104,16 +1111,20 @@ internal sealed partial class Executor : ModuleBuilder {
         var method = pair.Key;
 
         if (TypeNeedsNullabilityAttribute(method.returnType, method.location)) {
-            methodBuilder.DefineParameter(0, ParameterAttributes.None, null)
-                .SetCustomAttribute(CreateNullabilityAttribute(method.returnType));
+            var attribute = CreateNullabilityAttribute(method.returnType);
+
+            if (attribute is not null)
+                methodBuilder.DefineParameter(0, ParameterAttributes.None, null).SetCustomAttribute(attribute);
         }
 
         for (var i = 0; i < method.parameterCount; i++) {
             var parameter = method.parameters[i];
 
             if (TypeNeedsNullabilityAttribute(parameter.type, parameter.location)) {
-                methodBuilder.DefineParameter(i + 1, ParameterAttributes.None, null)
-                    .SetCustomAttribute(CreateNullabilityAttribute(parameter.type));
+                var attribute = CreateNullabilityAttribute(parameter.type);
+
+                if (attribute is not null)
+                    methodBuilder.DefineParameter(i + 1, ParameterAttributes.None, null).SetCustomAttribute(attribute);
             }
         }
     }
@@ -1124,16 +1135,24 @@ internal sealed partial class Executor : ModuleBuilder {
 
         var field = pair.Key;
 
-        if (TypeNeedsNullabilityAttribute(field.type, field.location))
-            fieldBuilder.SetCustomAttribute(CreateNullabilityAttribute(field.type));
+        if (TypeNeedsNullabilityAttribute(field.type, field.location)) {
+            var attribute = CreateNullabilityAttribute(field.type);
+
+            if (attribute is not null)
+                fieldBuilder.SetCustomAttribute(attribute);
+        }
     }
 
     private void CreatePropertyMetadata(KeyValuePair<PropertySymbol, PropertyBuilder> pair) {
         var property = pair.Key;
         var propertyBuilder = pair.Value;
 
-        if (TypeNeedsNullabilityAttribute(property.type, property.location))
-            propertyBuilder.SetCustomAttribute(CreateNullabilityAttribute(property.type));
+        if (TypeNeedsNullabilityAttribute(property.type, property.location)) {
+            var attribute = CreateNullabilityAttribute(property.type);
+
+            if (attribute is not null)
+                propertyBuilder.SetCustomAttribute(attribute);
+        }
 
         if (property.getMethod is not null)
             propertyBuilder.SetGetMethod((MethodBuilder)_methods[property.getMethod]);
@@ -1143,11 +1162,18 @@ internal sealed partial class Executor : ModuleBuilder {
     }
 
     private CustomAttributeBuilder CreateNullabilityAttribute(TypeSymbol type) {
-        var nullabilityAttribute = _compilation.GetWellKnownType(WellKnownType.Belte_NullabilityAttribute);
+        var nullabilityAttribute = _compilation.GetWellKnownType(
+            WellKnownType.Belte_CompilerServices_NullabilityAttribute
+        );
 
         Debug.Assert(!nullabilityAttribute.IsErrorType());
 
         var attributeType = GetType(nullabilityAttribute);
+
+        // Shouldn't happen but better to be defensive here
+        if (attributeType is null)
+            return null;
+
         var attributeCtor = attributeType.GetConstructors().Single(c => c.GetParameters().Length == 1);
         return new CustomAttributeBuilder(attributeCtor, [EncodeNullability(type)]);
 
@@ -1231,7 +1257,11 @@ internal sealed partial class Executor : ModuleBuilder {
             Visit((NamedTypeSymbol)type.originalDefinition);
 
         foreach (var type in result) {
-            var tb = _types[type];
+            if (!_types.TryGetValue(type, out var tb)) {
+                // TODO This should only happen inside $exec when skipping a parent
+                // Any way to debug assert this?
+                continue;
+            }
 
             if (type.IsStructType()) {
                 AddInterfaceImplementations(type, tb);
@@ -1586,6 +1616,9 @@ internal sealed partial class Executor : ModuleBuilder {
             Accessibility.InternalOrProtected => TypeAttributes.NestedFamORAssem,
             Accessibility.InternalAndProtected => TypeAttributes.NestedFamANDAssem,
             Accessibility.NotApplicable => 0,
+            // TODO This should only happen inside $exec when skipping a parent
+            // Any way to debug assert this?
+            Accessibility.Private => TypeAttributes.NotPublic,
             _ => throw ExceptionUtilities.UnexpectedValue(type.declaredAccessibility)
         };
 

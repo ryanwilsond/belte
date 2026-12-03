@@ -68,11 +68,14 @@ internal sealed class SourceOverridingMethodTemplateParameterSymbol : SourceTemp
 
         var map = _map.templateMap;
         var constraintTypes = map.SubstituteTypes(templateParameter.constraintTypes).SelectAsArray(t => t.type);
+        // TODO Do we need to substitute anything here?
+        var constraintMethods = templateParameter.constraintMethods;
 
         return this.ResolveBounds(
             containingAssembly.corLibrary,
             inProgress.Prepend(this),
             constraintTypes,
+            constraintMethods,
             true,
             declaringCompilation,
             diagnostics,

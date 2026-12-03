@@ -99,17 +99,23 @@ internal sealed class SourceMethodTemplateParameterSymbol : SourceTemplateParame
     private protected override TypeParameterBounds ResolveBounds(
         ConsList<TemplateParameterSymbol> inProgress,
         BelteDiagnosticQueue diagnostics) {
-        var constraints = _owner.GetTypeParameterConstraintTypes();
-        var constraintTypes = constraints.IsEmpty ? [] : constraints[ordinal];
+        var allTypeConstraints = _owner.GetTypeParameterConstraintTypes();
+        var constraintTypes = allTypeConstraints.IsEmpty ? [] : allTypeConstraints[ordinal];
+        var allMethodConstraints = _owner.GetTypeParameterConstraintMethods();
+        var constraintMethods = allMethodConstraints.IsEmpty ? [] : allMethodConstraints[ordinal];
 
-        if (constraintTypes.IsEmpty && GetConstraintKinds() == TypeParameterConstraintKinds.None)
+        if (constraintTypes.IsEmpty &&
+            constraintMethods.IsEmpty &&
+            GetConstraintKinds() == TypeParameterConstraintKinds.None) {
             return null;
+        }
 
         return ConstraintsHelpers.ResolveBounds(
             this,
             containingAssembly.corLibrary,
             inProgress.Prepend(this),
             constraintTypes,
+            constraintMethods,
             false,
             declaringCompilation,
             diagnostics,
