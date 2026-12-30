@@ -31,6 +31,11 @@ public struct ShowDialogs {
     public bool clearCache;
 
     /// <summary>
+    /// Display cache info.
+    /// </summary>
+    public bool cacheInfo;
+
+    /// <summary>
     /// Display error help.
     /// </summary>
     public string error;

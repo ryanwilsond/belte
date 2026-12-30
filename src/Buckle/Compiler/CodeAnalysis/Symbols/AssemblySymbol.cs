@@ -11,7 +11,7 @@ using Microsoft.CodeAnalysis.PooledObjects;
 
 namespace Buckle.CodeAnalysis.Symbols;
 
-internal abstract class AssemblySymbol : Symbol {
+internal abstract class AssemblySymbol : Symbol, IAssemblySymbol {
     private static readonly ObjectPool<ArrayBuilder<AssemblySymbol>> SymbolPool
         = new ObjectPool<ArrayBuilder<AssemblySymbol>>(() => []);
 

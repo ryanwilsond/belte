@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading;
 using Buckle.CodeAnalysis.Binding;
@@ -12,11 +14,22 @@ using Microsoft.CodeAnalysis.PooledObjects;
 
 namespace Buckle.CodeAnalysis;
 
-internal abstract class BelteSemanticModel : SemanticModel {
-    /*
+internal abstract partial class BelteSemanticModel : SemanticModel {
     internal new abstract Compilation compilation { get; }
 
     internal new abstract BelteSyntaxNode root { get; }
+
+    private protected sealed override Compilation _compilationCore => compilation;
+
+    private protected sealed override SemanticModel _parentModelCore => parentModel;
+
+    private protected sealed override SyntaxTree _syntaxTreeCore => syntaxTree;
+
+    private protected sealed override SyntaxNode _rootCore => root;
+
+    internal new abstract BelteSemanticModel parentModel { get; }
+
+    internal new abstract SyntaxTree syntaxTree { get; }
 
     internal static bool CanGetSemanticInfo(
         BelteSyntaxNode node,
@@ -133,7 +146,7 @@ internal abstract class BelteSemanticModel : SemanticModel {
 
         expression = SyntaxFactory.GetStandaloneExpression(expression);
 
-        binder = this.GetSpeculativeBinder(position, expression, bindingOption);
+        binder = GetSpeculativeBinder(position, expression, bindingOption);
 
         if (binder is null)
             return null;
@@ -146,7 +159,7 @@ internal abstract class BelteSemanticModel : SemanticModel {
         if (attribute is null)
             throw new ArgumentNullException(nameof(attribute));
 
-        binder = this.GetSpeculativeBinderForAttribute(position, attribute);
+        binder = GetSpeculativeBinderForAttribute(position, attribute);
 
         if (binder is null)
             return null;
@@ -163,7 +176,7 @@ internal abstract class BelteSemanticModel : SemanticModel {
     private int CheckAndAdjustPositionForSpeculativeAttribute(int position) {
         position = CheckAndAdjustPosition(position);
 
-        SyntaxToken token = root.FindToken(position);
+        var token = root.FindToken(position);
 
         if (position == 0 && position != token.span.start)
             return position;
@@ -186,7 +199,7 @@ internal abstract class BelteSemanticModel : SemanticModel {
     private protected override IOperation GetOperationCore(SyntaxNode node, CancellationToken cancellationToken) {
         var bnode = (BelteSyntaxNode)node;
         CheckSyntaxNode(bnode);
-        return this.GetOperationWorker(bnode, cancellationToken);
+        return GetOperationWorker(bnode, cancellationToken);
     }
 
     internal virtual IOperation GetOperationWorker(BelteSyntaxNode node, CancellationToken cancellationToken) {
@@ -199,8 +212,8 @@ internal abstract class BelteSemanticModel : SemanticModel {
         if (!CanGetSemanticInfo(expression, allowNamedArgumentName: true)) {
             return SymbolInfo.None;
         } else if (SyntaxFacts.IsNamedArgumentName(expression)) {
-            return this.GetNamedArgumentSymbolInfo((IdentifierNameSyntax)expression, cancellationToken);
-        } else if (IsDeclarationExpressionType(expression, out DeclarationExpressionSyntax parent)) {
+            return GetNamedArgumentSymbolInfo((IdentifierNameSyntax)expression, cancellationToken);
+        } else if (IsDeclarationExpressionType(expression, out var parent)) {
             return GetSymbolInfoFromSymbolOrNone(TypeFromVariable(parent.identifier, cancellationToken));
         } else if (expression is DeclarationExpressionSyntax declaration) {
             if (declaration.identifier.kind != SyntaxKind.IdentifierToken)
@@ -214,7 +227,7 @@ internal abstract class BelteSemanticModel : SemanticModel {
             return new SymbolInfo(symbol);
         }
 
-        return this.GetSymbolInfoWorker(expression, SymbolInfoOptions.DefaultOptions, cancellationToken);
+        return GetSymbolInfoWorker(expression, SymbolInfoOptions.DefaultOptions, cancellationToken);
     }
 
     private static bool IsDeclarationExpressionType(SyntaxNode node, out DeclarationExpressionSyntax parent) {
@@ -277,7 +290,7 @@ internal abstract class BelteSemanticModel : SemanticModel {
         if (boundNode is null)
             return SymbolInfo.None;
 
-        var symbolInfo = this.GetSymbolInfoForNode(
+        var symbolInfo = GetSymbolInfoForNode(
             SymbolInfoOptions.DefaultOptions,
             boundNode,
             boundNode,
@@ -294,7 +307,7 @@ internal abstract class BelteSemanticModel : SemanticModel {
         if (boundNode is null)
             return SymbolInfo.None;
 
-        var symbolInfo = this.GetSymbolInfoForNode(
+        var symbolInfo = GetSymbolInfoForNode(
             SymbolInfoOptions.DefaultOptions,
             boundNode,
             boundNode,
@@ -307,11 +320,9 @@ internal abstract class BelteSemanticModel : SemanticModel {
 
     internal SymbolInfo GetSpeculativeSymbolInfo(int position, ConstructorInitializerSyntax constructorInitializer) {
         position = CheckAndAdjustPosition(position);
+        ArgumentNullException.ThrowIfNull(constructorInitializer);
 
-        if (constructorInitializer is null)
-            throw new ArgumentNullException(nameof(constructorInitializer));
-
-        var existingConstructorInitializer = this.root.FindToken(position).parent
+        var existingConstructorInitializer = root.FindToken(position).parent
             .AncestorsAndSelf()
             .OfType<ConstructorInitializerSyntax>()
             .FirstOrDefault();
@@ -319,7 +330,7 @@ internal abstract class BelteSemanticModel : SemanticModel {
         if (existingConstructorInitializer is null)
             return SymbolInfo.None;
 
-        MemberSemanticModel memberModel = GetMemberModel(existingConstructorInitializer);
+        var memberModel = GetMemberModel(existingConstructorInitializer);
 
         if (memberModel is null)
             return SymbolInfo.None;
@@ -329,7 +340,7 @@ internal abstract class BelteSemanticModel : SemanticModel {
         if (binder is not null) {
             binder = new ExecutableCodeBinder(constructorInitializer, binder.containingMember, binder);
 
-            BoundExpressionStatement bnode = binder.BindConstructorInitializer(
+            var bnode = binder.BindConstructorInitializer(
                 constructorInitializer,
                 BelteDiagnosticQueue.Discarded
             );
@@ -375,7 +386,7 @@ internal abstract class BelteSemanticModel : SemanticModel {
 
         if (!CanGetSemanticInfo(expression)) {
             return BelteTypeInfo.None;
-        } else if (IsDeclarationExpressionType(expression, out DeclarationExpressionSyntax parent)) {
+        } else if (IsDeclarationExpressionType(expression, out var parent)) {
             switch (parent.identifier.kind) {
                 case SyntaxKind.IdentifierToken:
                     var declarationType = TypeFromVariable(parent.identifier, cancellationToken);
@@ -435,7 +446,7 @@ internal abstract class BelteSemanticModel : SemanticModel {
         int position,
         ExpressionSyntax expression,
         SpeculativeBindingOption bindingOption) {
-        var info = this.GetSpeculativeTypeInfoWorker(position, expression, bindingOption);
+        var info = GetSpeculativeTypeInfoWorker(position, expression, bindingOption);
         return info.implicitConversion;
     }
 
@@ -445,7 +456,7 @@ internal abstract class BelteSemanticModel : SemanticModel {
         CheckSyntaxNode(expression);
 
         return CanGetSemanticInfo(expression)
-            ? this.GetMemberGroupWorker(expression, SymbolInfoOptions.DefaultOptions, cancellationToken)
+            ? GetMemberGroupWorker(expression, SymbolInfoOptions.DefaultOptions, cancellationToken)
                 .GetPublicSymbols()
             : ImmutableArray<ISymbol>.Empty;
     }
@@ -456,7 +467,7 @@ internal abstract class BelteSemanticModel : SemanticModel {
         CheckSyntaxNode(attribute);
 
         return CanGetSemanticInfo(attribute)
-            ? this.GetMemberGroupWorker(attribute, SymbolInfoOptions.DefaultOptions, cancellationToken)
+            ? GetMemberGroupWorker(attribute, SymbolInfoOptions.DefaultOptions, cancellationToken)
                 .GetPublicSymbols()
             : ImmutableArray<ISymbol>.Empty;
     }
@@ -467,7 +478,7 @@ internal abstract class BelteSemanticModel : SemanticModel {
         CheckSyntaxNode(initializer);
 
         return CanGetSemanticInfo(initializer)
-            ? this.GetMemberGroupWorker(initializer, SymbolInfoOptions.DefaultOptions, cancellationToken)
+            ? GetMemberGroupWorker(initializer, SymbolInfoOptions.DefaultOptions, cancellationToken)
                 .GetPublicSymbols()
             : ImmutableArray<ISymbol>.Empty;
     }
@@ -478,8 +489,8 @@ internal abstract class BelteSemanticModel : SemanticModel {
         CheckSyntaxNode(expression);
 
         return CanGetSemanticInfo(expression)
-            ? this.GetConstantValueWorker(expression, cancellationToken)
-            : default(Optional<object>);
+            ? GetConstantValueWorker(expression, cancellationToken)
+            : default;
     }
 
     internal IAliasSymbol GetAliasInfo(IdentifierNameSyntax nameSyntax, CancellationToken cancellationToken = default) {
@@ -488,7 +499,7 @@ internal abstract class BelteSemanticModel : SemanticModel {
         if (!CanGetSemanticInfo(nameSyntax))
             return null;
 
-        SymbolInfo info = GetSymbolInfoWorker(
+        var info = GetSymbolInfoWorker(
             nameSyntax,
             SymbolInfoOptions.PreferTypeToConstructors | SymbolInfoOptions.PreserveAliases,
             cancellationToken
@@ -506,7 +517,7 @@ internal abstract class BelteSemanticModel : SemanticModel {
         if (boundNode is null)
             return null;
 
-        var symbolInfo = this.GetSymbolInfoForNode(
+        var symbolInfo = GetSymbolInfoForNode(
             SymbolInfoOptions.PreferTypeToConstructors | SymbolInfoOptions.PreserveAliases,
             boundNode,
             boundNode,
@@ -518,7 +529,7 @@ internal abstract class BelteSemanticModel : SemanticModel {
     }
 
     internal Binder GetEnclosingBinder(int position) {
-        Binder result = GetEnclosingBinderInternal(position);
+        var result = GetEnclosingBinderInternal(position);
         return result;
     }
 
@@ -527,7 +538,7 @@ internal abstract class BelteSemanticModel : SemanticModel {
     internal abstract MemberSemanticModel GetMemberModel(SyntaxNode node);
 
     internal bool IsInTree(SyntaxNode node) {
-        return node.syntaxTree == this.syntaxTree;
+        return node.syntaxTree == syntaxTree;
     }
 
     private static bool IsInStructuredTriviaOtherThanNameAttribute(BelteSyntaxNode node) {
@@ -542,26 +553,25 @@ internal abstract class BelteSemanticModel : SemanticModel {
     }
 
     private protected int CheckAndAdjustPosition(int position) {
-        SyntaxToken unused;
-        return CheckAndAdjustPosition(position, out unused);
+        return CheckAndAdjustPosition(position, out _);
     }
 
     private protected int CheckAndAdjustPosition(int position, out SyntaxToken token) {
-        int fullStart = this.root.position;
-        int fullEnd = this.root.fullSpan.end;
-        bool atEOF = position == fullEnd && position == this.syntaxTree.GetRoot().fullSpan.end;
+        var fullStart = root.position;
+        var fullEnd = root.fullSpan.end;
+        var atEOF = position == fullEnd && position == syntaxTree.GetRoot().fullSpan.end;
 
         if ((fullStart <= position && position < fullEnd) || atEOF) {
             // TODO ?
             // token = (atEOF ? (BelteSyntaxNode)this.syntaxTree.GetRoot() : root).FindTokenIncludingCrefAndNameAttributes(position);
-            token = (atEOF ? (BelteSyntaxNode)this.syntaxTree.GetRoot() : root).FindToken(position);
+            token = (atEOF ? (BelteSyntaxNode)syntaxTree.GetRoot() : root).FindToken(position);
 
             if (position < token.span.start)
                 token = token.GetPreviousToken();
 
             return Math.Max(token.span.start, fullStart);
         } else if (fullStart == fullEnd && position == fullEnd) {
-            token = default(SyntaxToken);
+            token = default;
             return fullStart;
         }
 
@@ -569,13 +579,13 @@ internal abstract class BelteSemanticModel : SemanticModel {
     }
 
     private protected int GetAdjustedNodePosition(SyntaxNode node) {
-        var fullSpan = this.root.fullSpan;
+        var fullSpan = root.fullSpan;
         var position = node.span.start;
 
-        SyntaxToken firstToken = node.GetFirstToken(includeZeroWidth: false);
+        var firstToken = node.GetFirstToken(includeZeroWidth: false);
 
         if (firstToken.node is not null) {
-            int betterPosition = firstToken.span.start;
+            var betterPosition = firstToken.span.start;
 
             if (betterPosition < node.span.end)
                 position = betterPosition;
@@ -585,7 +595,10 @@ internal abstract class BelteSemanticModel : SemanticModel {
             return position;
         } else if (position == fullSpan.end) {
             return CheckAndAdjustPosition(position - 1);
-        } else if (node.isFabricated || node.containsDiagnostics || node.width == 0 || node.IsPartOfStructuredTrivia()) {
+        } else if (node.isFabricated ||
+            node.containsDiagnostics ||
+            node.width == 0 ||
+            node.IsPartOfStructuredTrivia()) {
             return CheckAndAdjustPosition(position);
         } else {
             return position;
@@ -593,21 +606,19 @@ internal abstract class BelteSemanticModel : SemanticModel {
     }
 
     private protected void CheckSyntaxNode(BelteSyntaxNode syntax) {
-        if (syntax is null)
-            throw new ArgumentNullException(nameof(syntax));
+        ArgumentNullException.ThrowIfNull(syntax);
 
         if (!IsInTree(syntax))
             throw new ArgumentException("SyntaxNodeIsNotWithinSynt");
     }
 
     private void CheckModelAndSyntaxNodeToSpeculate(BelteSyntaxNode syntax) {
-        if (syntax is null)
-            throw new ArgumentNullException(nameof(syntax));
+        ArgumentNullException.ThrowIfNull(syntax);
 
-        if (this.isSpeculativeSemanticModel)
+        if (isSpeculativeSemanticModel)
             throw new InvalidOperationException("ChainingSpeculativeModelIsNotSupported");
 
-        if (this.compilation.ContainsSyntaxTree(syntax.syntaxTree))
+        if (compilation.ContainsSyntaxTree(syntax.syntaxTree))
             throw new ArgumentException("SpeculatedSyntaxNodeCannotBelongToCurrentCompilation");
     }
 
@@ -679,8 +690,7 @@ internal abstract class BelteSemanticModel : SemanticModel {
         // TODO
         // options.ThrowIfInvalid();
 
-        SyntaxToken token;
-        position = CheckAndAdjustPosition(position, out token);
+        position = CheckAndAdjustPosition(position, out var token);
 
         var binder = GetEnclosingBinder(position);
 
@@ -712,7 +722,7 @@ internal abstract class BelteSemanticModel : SemanticModel {
         var results = ArrayBuilder<ISymbol>.GetInstance(info.Count);
 
         if (name is null) {
-            foreach (string foundName in info.names)
+            foreach (var foundName in info.names)
                 AppendSymbolsWithName(results, foundName, binder, container, options, info);
         } else {
             AppendSymbolsWithName(results, name, binder, container, options, info);
@@ -733,18 +743,16 @@ internal abstract class BelteSemanticModel : SemanticModel {
         NamespaceOrTypeSymbol container,
         LookupOptions options,
         LookupSymbolsInfo info) {
-        LookupSymbolsInfo.IArityEnumerable arities;
-        Symbol uniqueSymbol;
 
-        if (info.TryGetAritiesAndUniqueSymbol(name, out arities, out uniqueSymbol)) {
+        if (info.TryGetAritiesAndUniqueSymbol(name, out var arities, out var uniqueSymbol)) {
             if (uniqueSymbol is not null) {
                 results.Add(RemapSymbolIfNecessary(uniqueSymbol));
             } else {
                 if (arities is not null) {
                     foreach (var arity in arities)
-                        this.AppendSymbolsWithNameAndArity(results, name, arity, binder, container, options);
+                        AppendSymbolsWithNameAndArity(results, name, arity, binder, container, options);
                 } else {
-                    this.AppendSymbolsWithNameAndArity(results, name, 0, binder, container, options);
+                    AppendSymbolsWithNameAndArity(results, name, 0, binder, container, options);
                 }
             }
         }
@@ -774,14 +782,13 @@ internal abstract class BelteSemanticModel : SemanticModel {
             if (lookupResult.symbols.Any(
                 t => t.kind == SymbolKind.NamedType || t.kind == SymbolKind.Namespace || t.kind == SymbolKind.ErrorType
                 )) {
-                bool wasError;
-                Symbol singleSymbol = binder.ResultSymbol(
+                var singleSymbol = binder.ResultSymbol(
                     lookupResult,
                     name,
                     arity,
-                    this.root,
+                    root,
                     BelteDiagnosticQueue.Discarded,
-                    out wasError,
+                    out var wasError,
                     container,
                     options
                 );
@@ -816,11 +823,9 @@ internal abstract class BelteSemanticModel : SemanticModel {
 
     internal bool IsAccessible(int position, Symbol symbol) {
         position = CheckAndAdjustPosition(position);
+        ArgumentNullException.ThrowIfNull(symbol);
 
-        if (symbol is null)
-            throw new ArgumentNullException(nameof(symbol));
-
-        var binder = this.GetEnclosingBinder(position);
+        var binder = GetEnclosingBinder(position);
 
         if (binder is not null)
             return binder.IsAccessible(symbol, null);
@@ -829,10 +834,10 @@ internal abstract class BelteSemanticModel : SemanticModel {
     }
 
     private bool IsInTypeofExpression(int position) {
-        var token = this.root.FindToken(position);
+        var token = root.FindToken(position);
         var curr = token.parent;
 
-        while (curr != this.root) {
+        while (curr != root) {
             if (curr.kind == SyntaxKind.TypeOfExpression)
                 return true;
 
@@ -858,25 +863,23 @@ internal abstract class BelteSemanticModel : SemanticModel {
                 return SymbolInfo.None;
         }
 
-        OneOrMany<Symbol> symbols = GetSemanticSymbols(
+        var symbols = GetSemanticSymbols(
             boundExpr,
             boundNodeForSyntacticParent,
             binderOpt,
             options,
-            out LookupResultKind resultKind,
-            out ImmutableArray<Symbol> unusedMemberGroup
+            out var resultKind,
+            out _
         );
 
         if (highestBoundNode is BoundExpression highestBoundExpr) {
-            LookupResultKind highestResultKind;
-            ImmutableArray<Symbol> unusedHighestMemberGroup;
-            OneOrMany<Symbol> highestSymbols = GetSemanticSymbols(
+            var highestSymbols = GetSemanticSymbols(
                 highestBoundExpr,
                 boundNodeForSyntacticParent,
                 binderOpt,
                 options,
-                out highestResultKind,
-                out unusedHighestMemberGroup
+                out var highestResultKind,
+                out _
             );
 
             if ((symbols.Count != 1 ||
@@ -898,13 +901,12 @@ internal abstract class BelteSemanticModel : SemanticModel {
         }
 
         if (resultKind == LookupResultKind.Empty) {
-            return SymbolInfoFactory.Create(ImmutableArray<Symbol>.Empty, LookupResultKind.Empty, isDynamic);
+            return SymbolInfoFactory.Create([], LookupResultKind.Empty, isDynamic: false);
         } else {
             var builder = ArrayBuilder<Symbol>.GetInstance(symbols.Count);
 
-            foreach (Symbol symbol in symbols) {
+            foreach (var symbol in symbols)
                 AddUnwrappingErrorTypes(builder, symbol);
-            }
 
             symbols = builder.ToOneOrManyAndFree();
         }
@@ -915,7 +917,7 @@ internal abstract class BelteSemanticModel : SemanticModel {
         if (resultKind == LookupResultKind.Viable && symbols.Count > 1)
             resultKind = LookupResultKind.OverloadResolutionFailure;
 
-        return SymbolInfoFactory.Create(symbols, resultKind, isDynamic);
+        return SymbolInfoFactory.Create(symbols, resultKind, isDynamic: false);
     }
 
     private static void AddUnwrappingErrorTypes(ArrayBuilder<Symbol> builder, Symbol s) {
@@ -928,7 +930,7 @@ internal abstract class BelteSemanticModel : SemanticModel {
     }
 
     private static bool IsUserDefinedTrueOrFalse(BoundUnaryOperator @operator) {
-        UnaryOperatorKind operatorKind = @operator.operatorKind;
+        var operatorKind = @operator.operatorKind;
         return operatorKind == UnaryOperatorKind.UserDefinedTrue || operatorKind == UnaryOperatorKind.UserDefinedFalse;
     }
 
@@ -936,330 +938,233 @@ internal abstract class BelteSemanticModel : SemanticModel {
         BoundNode lowestBoundNode,
         BoundNode highestBoundNode,
         BoundNode boundNodeForSyntacticParent) {
-        BoundPattern pattern = lowestBoundNode as BoundPattern ?? highestBoundNode as BoundPattern;
+        var pattern = lowestBoundNode as BoundPattern ?? highestBoundNode as BoundPattern;
 
         if (pattern is not null) {
             return new BelteTypeInfo(
-                pattern.InputType,
-                pattern.NarrowedType,
-                compilation.Conversions.ClassifyBuiltInConversion(pattern.InputType, pattern.NarrowedType, isChecked: false, ref discardedUseSiteInfo));
+                pattern.inputType,
+                pattern.narrowedType,
+                compilation.conversions.ClassifyBuiltInConversion(
+                    pattern.inputType,
+                    pattern.narrowedType,
+                    isChecked: false
+                )
+            );
         }
 
-        var boundExpr = lowestBoundNode as BoundExpression;
         var highestBoundExpr = highestBoundNode as BoundExpression;
 
-        if (boundExpr != null &&
-            !(boundNodeForSyntacticParent != null &&
-              boundNodeForSyntacticParent.Syntax.kind == SyntaxKind.ObjectCreationExpression &&
-              ((ObjectCreationExpressionSyntax)boundNodeForSyntacticParent.Syntax).Type == boundExpr.Syntax)) // Do not return any type information for a ObjectCreationExpressionSyntax.Type node.
-        {
-            // TODO: Should parenthesized expression really not have symbols? At least for C#, I'm not sure that
-            // is right. For example, C# allows the assignment statement:
-            //    (i) = 9;
-            // So I don't assume this code should special case parenthesized expressions.
+        if (lowestBoundNode is BoundExpression boundExpr &&
+            !(boundNodeForSyntacticParent is not null &&
+              boundNodeForSyntacticParent.syntax.kind == SyntaxKind.ObjectCreationExpression &&
+              ((ObjectCreationExpressionSyntax)boundNodeForSyntacticParent.syntax).type == boundExpr.syntax)) {
             TypeSymbol type = null;
-            NullabilityInfo nullability = boundExpr.TopLevelNullability;
 
             if (boundExpr.HasExpressionType()) {
-                type = boundExpr.Type;
+                type = boundExpr.type;
 
                 switch (boundExpr) {
-                    case BoundLocal local: {
-                            // Use of local before declaration requires some additional fixup.
-                            // Due to complications around implicit locals and type inference, we do not
-                            // try to obtain a type of a local when it is used before declaration, we use
-                            // a special error type symbol. However, semantic model should return the same
-                            // type information for usage of a local before and after its declaration.
-                            // We will detect the use before declaration cases and replace the error type
-                            // symbol with the one obtained from the local. It should be safe to get the type
-                            // from the local at this point.
-                            if (type is ExtendedErrorTypeSymbol extended && extended.VariableUsedBeforeDeclaration) {
-                                type = local.LocalSymbol.Type;
-                                nullability = local.LocalSymbol.TypeWithAnnotations.NullableAnnotation.ToNullabilityInfo(type);
-                            }
+                    case BoundDataContainerExpression local: {
+                            if (type is ExtendedErrorTypeSymbol extended && extended.variableUsedBeforeDeclaration)
+                                type = local.dataContainer.type;
+
                             break;
                         }
-                    case BoundConvertedTupleLiteral { SourceTuple: BoundTupleLiteral original }: {
-                            // The bound tree fully binds tuple literals. From the language point of
-                            // view, however, converted tuple literals represent tuple conversions
-                            // from tuple literal expressions which may or may not have types
-                            type = original.Type;
+                    case BoundConvertedTupleLiteral { sourceTuple: BoundTupleLiteral original }: {
+                            type = original.type;
                             break;
                         }
                 }
             }
 
-            // we match highestBoundExpr.Kind to various kind frequently, so cache it here.
-            // use NoOp kind for the case when highestBoundExpr == null - NoOp will not match anything below.
-            var highestBoundExprKind = highestBoundExpr?.Kind ?? BoundKind.NoOpStatement;
+            var highestBoundExprKind = highestBoundExpr?.kind ?? BoundKind.NopStatement;
             TypeSymbol convertedType;
-            NullabilityInfo convertedNullability;
             Conversion conversion;
 
-            if (highestBoundExprKind == BoundKind.Lambda) // the enclosing conversion is explicit
-            {
+            if (highestBoundExprKind == BoundKind.Lambda) {
                 var lambda = (BoundLambda)highestBoundExpr;
-                convertedType = lambda.Type;
-                // The bound tree always fully binds lambda and anonymous functions. From the language point of
-                // view, however, anonymous functions converted to a real delegate type should only have a
-                // ConvertedType, not a Type. So set Type to null here. Otherwise you get the edge case where both
-                // Type and ConvertedType are the same, but the conversion isn't Identity.
+                convertedType = lambda.type;
                 type = null;
-                nullability = default;
-                convertedNullability = new NullabilityInfo(CodeAnalysis.NullableAnnotation.NotAnnotated, CodeAnalysis.NullableFlowState.NotNull);
-                conversion = new Conversion(ConversionKind.AnonymousFunction, lambda.Symbol, false);
-            } else if ((highestBoundExpr as BoundConversion)?.Conversion.IsTupleLiteralConversion == true) {
-                var tupleLiteralConversion = (BoundConversion)highestBoundExpr;
-                if (tupleLiteralConversion.Operand.Kind == BoundKind.ConvertedTupleLiteral) {
-                    var convertedTuple = (BoundConvertedTupleLiteral)tupleLiteralConversion.Operand;
-                    type = convertedTuple.SourceTuple.Type;
-                    nullability = convertedTuple.TopLevelNullability;
+                // TODO Lambda
+                throw ExceptionUtilities.Unreachable();
+                // conversion = new Conversion(ConversionKind.AnonymousFunction, lambda.Symbol, false);
+            } else if (highestBoundExpr is BoundCastExpression { conversion.isTupleLiteralConversion: true }) {
+                var tupleLiteralConversion = (BoundCastExpression)highestBoundExpr;
+                if (tupleLiteralConversion.operand.kind == BoundKind.ConvertedTupleLiteral) {
+                    var convertedTuple = (BoundConvertedTupleLiteral)tupleLiteralConversion.operand;
+                    type = convertedTuple.sourceTuple.type;
                 } else {
-                    (type, nullability) = getTypeAndNullability(tupleLiteralConversion.Operand);
+                    type = tupleLiteralConversion.operand.type;
                 }
 
-                (convertedType, convertedNullability) = getTypeAndNullability(tupleLiteralConversion);
-                conversion = tupleLiteralConversion.Conversion;
-            } else if (highestBoundExprKind == BoundKind.FixedLocalCollectionInitializer) {
-                var initializer = (BoundFixedLocalCollectionInitializer)highestBoundExpr;
-                (convertedType, convertedNullability) = getTypeAndNullability(initializer);
-                (type, nullability) = getTypeAndNullability(initializer.Expression);
-
-                // the most pertinent conversion is the pointer conversion
-                conversion = BoundNode.GetConversion(initializer.ElementPointerConversion, initializer.ElementPointerPlaceholder);
-            } else if (boundExpr is BoundConvertedSwitchExpression { WasTargetTyped: true } convertedSwitch) {
-                if (highestBoundExpr is BoundConversion { ConversionKind: ConversionKind.SwitchExpression, Conversion: var convertedSwitchConversion }) {
-                    // There was an implicit cast.
-                    type = convertedSwitch.NaturalTypeOpt;
-                    convertedType = convertedSwitch.Type;
-                    convertedNullability = convertedSwitch.TopLevelNullability;
-                    conversion = convertedSwitchConversion.IsValid ? convertedSwitchConversion : Conversion.NoConversion;
-                } else {
-                    // There was an explicit cast on top of this
-                    type = convertedSwitch.NaturalTypeOpt;
-                    (convertedType, convertedNullability) = (type, nullability);
-                    conversion = Conversion.Identity;
-                }
-            } else if (boundExpr is BoundConditionalOperator { WasTargetTyped: true } cond) {
-                if (highestBoundExpr is BoundConversion { ConversionKind: ConversionKind.ConditionalExpression }) {
-                    // There was an implicit cast.
-                    type = cond.NaturalTypeOpt;
-                    convertedType = cond.Type;
-                    convertedNullability = nullability;
-                    conversion = Conversion.MakeConditionalExpression(ImmutableArray<Conversion>.Empty);
-                } else {
-                    // There was an explicit cast on top of this.
-                    type = cond.NaturalTypeOpt;
-                    (convertedType, convertedNullability) = (type, nullability);
-                    conversion = Conversion.Identity;
-                }
-            } else if (boundExpr is BoundCollectionExpression convertedCollection) {
+                convertedType = tupleLiteralConversion.type;
+                conversion = tupleLiteralConversion.conversion;
+                // } else if (boundExpr is BoundConditionalOperator { wasTargetTyped: true } cond) {
+                //     if (highestBoundExpr is BoundConversion { ConversionKind: ConversionKind.ConditionalExpression }) {
+                //         // There was an implicit cast.
+                //         type = cond.NaturalTypeOpt;
+                //         convertedType = cond.Type;
+                //         convertedNullability = nullability;
+                //         conversion = Conversion.MakeConditionalExpression(ImmutableArray<Conversion>.Empty);
+                //     } else {
+                //         // There was an explicit cast on top of this.
+                //         type = cond.NaturalTypeOpt;
+                //         (convertedType, convertedNullability) = (type, nullability);
+                //         conversion = Conversion.Identity;
+                //     }
+            } else if (boundExpr is BoundInitializerList convertedCollection) {
                 type = null;
-                if (highestBoundExpr is BoundConversion { ConversionKind: ConversionKind.CollectionExpression or ConversionKind.NoConversion, Conversion: var convertedCollectionConversion }) {
-                    convertedType = highestBoundExpr.Type;
-                    convertedNullability = convertedCollection.TopLevelNullability;
+
+                if (highestBoundExpr is BoundCastExpression {
+                    conversion.kind: ConversionKind.ListExpression or ConversionKind.None,
+                    conversion: var convertedCollectionConversion
+                }) {
+                    convertedType = highestBoundExpr.type;
                     conversion = convertedCollectionConversion;
-                } else if (highestBoundExpr is BoundConversion { ConversionKind: ConversionKind.ImplicitNullable, Conversion.UnderlyingConversions: [{ Kind: ConversionKind.CollectionExpression }] } boundConversion) {
-                    convertedType = highestBoundExpr.Type;
-                    convertedNullability = convertedCollection.TopLevelNullability;
-                    conversion = boundConversion.Conversion;
+                } else if (highestBoundExpr is BoundCastExpression {
+                    conversion.kind: ConversionKind.ImplicitNullable,
+                    conversion.underlyingConversions: [{ kind: ConversionKind.ListExpression }]
+                } boundConversion) {
+                    convertedType = highestBoundExpr.type;
+                    conversion = boundConversion.conversion;
                 } else {
-                    // Explicit cast or error scenario like `object x = [];`
-                    convertedNullability = nullability;
                     convertedType = null;
                     conversion = Conversion.Identity;
                 }
-            } else if (highestBoundExpr != null && highestBoundExpr != boundExpr && highestBoundExpr.HasExpressionType()) {
-                (convertedType, convertedNullability) = getTypeAndNullability(highestBoundExpr);
-                if (highestBoundExprKind != BoundKind.Conversion) {
+            } else if (highestBoundExpr is not null &&
+                highestBoundExpr != boundExpr &&
+                highestBoundExpr.HasExpressionType()) {
+                convertedType = highestBoundExpr.type;
+
+                if (highestBoundExprKind != BoundKind.CastExpression) {
                     conversion = Conversion.Identity;
-                } else if (((BoundConversion)highestBoundExpr).Operand.Kind != BoundKind.Conversion) {
+                } else if (((BoundCastExpression)highestBoundExpr).operand.kind != BoundKind.CastExpression) {
                     conversion = highestBoundExpr.GetConversion();
-                    if (conversion.Kind == ConversionKind.AnonymousFunction) {
-                        // See comment above: anonymous functions do not have a type
-                        type = null;
-                        nullability = default;
-                    }
+
+                    // TODO Lambda
+                    // if (conversion.kind == ConversionKind.AnonymousFunction) {
+                    //     // See comment above: anonymous functions do not have a type
+                    //     type = null;
+                    //     nullability = default;
+                    // }
                 } else {
-                    // There is a sequence of conversions; we use ClassifyConversionFromExpression to report the most pertinent.
-                    var binder = this.GetEnclosingBinder(boundExpr.Syntax.Span.Start);
-                    var discardedUseSiteInfo = CompoundUseSiteInfo<AssemblySymbol>.Discarded;
-                    conversion = binder.Conversions.ClassifyConversionFromExpression(boundExpr, convertedType, isChecked: ((BoundConversion)highestBoundExpr).Checked, ref discardedUseSiteInfo);
+                    var binder = GetEnclosingBinder(boundExpr.syntax.span.start);
+                    conversion = binder.conversions.ClassifyConversionFromExpression(
+                        boundExpr,
+                        convertedType,
+                        isChecked: ((BoundCastExpression)highestBoundExpr).isChecked
+                    );
                 }
-            } else if (boundNodeForSyntacticParent?.Kind == BoundKind.DelegateCreationExpression) {
-                // A delegate creation expression takes the place of a method group or anonymous function conversion.
-                var delegateCreation = (BoundDelegateCreationExpression)boundNodeForSyntacticParent;
-                (convertedType, convertedNullability) = getTypeAndNullability(delegateCreation);
-                switch (boundExpr.Kind) {
-                    case BoundKind.MethodGroup: {
-                            conversion = new Conversion(ConversionKind.MethodGroup, delegateCreation.MethodOpt, delegateCreation.IsExtensionMethod);
-                            break;
-                        }
-                    case BoundKind.Lambda: {
-                            var lambda = (BoundLambda)boundExpr;
-                            conversion = new Conversion(ConversionKind.AnonymousFunction, lambda.Symbol, delegateCreation.IsExtensionMethod);
-                            break;
-                        }
-                    case BoundKind.UnboundLambda: {
-                            var lambda = ((UnboundLambda)boundExpr).BindForErrorRecovery();
-                            conversion = new Conversion(ConversionKind.AnonymousFunction, lambda.Symbol, delegateCreation.IsExtensionMethod);
-                            break;
-                        }
-                    default:
-                        conversion = Conversion.Identity;
-                        break;
-                }
-            } else if (boundExpr is BoundConversion { ConversionKind: ConversionKind.MethodGroup, Conversion: var exprConversion, Type: { TypeKind: TypeKind.FunctionPointer }, SymbolOpt: var symbol }) {
-                // Because the method group is a separate syntax node from the &, the lowest bound node here is the BoundConversion. However,
-                // the conversion represents an implicit method group conversion from a typeless method group to a function pointer type, so
-                // we should reflect that in the types and conversion we return.
+            } else if (boundExpr is BoundCastExpression {
+                conversion.kind: ConversionKind.MethodGroup,
+                conversion: var exprConversion,
+                type: { typeKind: TypeKind.FunctionPointer }
+            }) {
                 convertedType = type;
-                convertedNullability = nullability;
                 conversion = exprConversion;
                 type = null;
-                nullability = new NullabilityInfo(CodeAnalysis.NullableAnnotation.NotAnnotated, CodeAnalysis.NullableFlowState.NotNull);
             } else {
                 convertedType = type;
-                convertedNullability = nullability;
                 conversion = Conversion.Identity;
             }
 
-            return new BelteTypeInfo(type, convertedType, nullability, convertedNullability, conversion);
+            return new BelteTypeInfo(type, convertedType, conversion);
         }
 
         return BelteTypeInfo.None;
-
-        static (TypeSymbol, NullabilityInfo) getTypeAndNullability(BoundExpression expr) => (expr.Type, expr.TopLevelNullability);
     }
 
-    // Gets the method or property group from a specific bound node.
-    // lowestBoundNode: The lowest node in the bound tree associated with node
-    // highestBoundNode: The highest node in the bound tree associated with node
-    // boundNodeForSyntacticParent: The lowest node in the bound tree associated with node.Parent.
     internal ImmutableArray<Symbol> GetMemberGroupForNode(
         SymbolInfoOptions options,
         BoundNode lowestBoundNode,
         BoundNode boundNodeForSyntacticParent,
         Binder binderOpt) {
         if (lowestBoundNode is BoundExpression boundExpr) {
-            LookupResultKind resultKind;
-            ImmutableArray<Symbol> memberGroup;
-            bool isDynamic;
-            GetSemanticSymbols(boundExpr, boundNodeForSyntacticParent, binderOpt, options, out isDynamic, out resultKind, out memberGroup);
-
+            GetSemanticSymbols(boundExpr, boundNodeForSyntacticParent, binderOpt, options, out _, out var memberGroup);
             return memberGroup;
         }
 
-        return ImmutableArray<Symbol>.Empty;
+        return [];
     }
 
-    // Gets the indexer group from a specific bound node.
-    // lowestBoundNode: The lowest node in the bound tree associated with node
-    // highestBoundNode: The highest node in the bound tree associated with node
-    // boundNodeForSyntacticParent: The lowest node in the bound tree associated with node.Parent.
-    internal ImmutableArray<IPropertySymbol> GetIndexerGroupForNode(
-        BoundNode lowestBoundNode,
-        Binder binderOpt) {
-        var boundExpr = lowestBoundNode as BoundExpression;
-        if (boundExpr != null && boundExpr.Kind != BoundKind.TypeExpression) {
-            return GetIndexerGroupSemanticSymbols(boundExpr, binderOpt);
-        }
-
-        return ImmutableArray<IPropertySymbol>.Empty;
-    }
-
-    // Gets symbol info for a type or namespace or alias reference. It is assumed that any error cases will come in
-    // as a type whose OriginalDefinition is an error symbol from which the ResultKind can be retrieved.
     internal static SymbolInfo GetSymbolInfoForSymbol(Symbol symbol, SymbolInfoOptions options) {
-        Debug.Assert((object)symbol != null);
+        Debug.Assert(symbol is not null);
 
-        // Determine type. Dig through aliases if necessary.
-        Symbol unwrapped = UnwrapAlias(symbol);
-        TypeSymbol type = unwrapped as TypeSymbol;
+        var unwrapped = UnwrapAlias(symbol);
+        var originalErrorSymbol = unwrapped is TypeSymbol type ? type.originalDefinition as ErrorTypeSymbol : null;
 
-        // Determine symbols and resultKind.
-        var originalErrorSymbol = (object)type != null ? type.OriginalDefinition as ErrorTypeSymbol : null;
-
-        if ((object)originalErrorSymbol != null) {
-            // Error case.
+        if (originalErrorSymbol is not null) {
             var symbols = OneOrMany<Symbol>.Empty;
+            var resultKind = originalErrorSymbol.resultKind;
 
-            LookupResultKind resultKind = originalErrorSymbol.ResultKind;
-            if (resultKind != LookupResultKind.Empty) {
-                symbols = OneOrMany.Create(originalErrorSymbol.CandidateSymbols);
-            }
+            if (resultKind != LookupResultKind.Empty)
+                symbols = OneOrMany.Create(originalErrorSymbol.candidateSymbols);
 
-            if ((options & SymbolInfoOptions.ResolveAliases) != 0) {
+            if ((options & SymbolInfoOptions.ResolveAliases) != 0)
                 symbols = UnwrapAliases(symbols);
-            }
 
             return SymbolInfoFactory.Create(symbols, resultKind, isDynamic: false);
         } else {
-            // Non-error case. Use constructor that doesn't require creation of a Symbol array.
             var symbolToReturn = ((options & SymbolInfoOptions.ResolveAliases) != 0) ? unwrapped : symbol;
-            return new SymbolInfo(symbolToReturn.GetPublicSymbol());
+            return new SymbolInfo(symbolToReturn);
         }
     }
 
-    // Gets TypeInfo for a type or namespace or alias reference.
     internal static BelteTypeInfo GetTypeInfoForSymbol(Symbol symbol) {
-        Debug.Assert((object)symbol != null);
+        Debug.Assert(symbol is not null);
 
-        // Determine type. Dig through aliases if necessary.
-        TypeSymbol type = UnwrapAlias(symbol) as TypeSymbol;
-        // https://github.com/dotnet/roslyn/issues/35033: Examine this and make sure that we're using the correct nullabilities
-        return new BelteTypeInfo(type, type, default, default, Conversion.Identity);
+        var type = UnwrapAlias(symbol) as TypeSymbol;
+        return new BelteTypeInfo(type, type, Conversion.Identity);
     }
 
     protected static Symbol UnwrapAlias(Symbol symbol) {
-        return symbol is AliasSymbol aliasSym ? aliasSym.Target : symbol;
+        return symbol is AliasSymbol aliasSym ? aliasSym.target : symbol;
     }
 
     protected static OneOrMany<Symbol> UnwrapAliases(OneOrMany<Symbol> symbols) {
-        bool anyAliases = false;
+        var anyAliases = false;
 
-        foreach (Symbol symbol in symbols) {
-            if (symbol.Kind == SymbolKind.Alias)
+        foreach (var symbol in symbols) {
+            if (symbol.kind == SymbolKind.Alias)
                 anyAliases = true;
         }
 
         if (!anyAliases)
             return symbols;
 
-        ArrayBuilder<Symbol> builder = ArrayBuilder<Symbol>.GetInstance();
-        foreach (Symbol symbol in symbols) {
-            // Caas clients don't want ErrorTypeSymbol in the symbols, but the best guess
-            // instead. If no best guess, then nothing is returned.
+        var builder = ArrayBuilder<Symbol>.GetInstance();
+
+        foreach (var symbol in symbols)
             AddUnwrappingErrorTypes(builder, UnwrapAlias(symbol));
-        }
 
         return builder.ToOneOrManyAndFree();
     }
 
-    // This is used by other binding APIs to invoke the right binder API
     internal virtual BoundNode Bind(Binder binder, BelteSyntaxNode node, BelteDiagnosticQueue diagnostics) {
-        if (Compilation.TestOnlyCompilationData is MemberSemanticModel.MemberSemanticBindingCounter counter) {
-            counter.BindCount++;
-        }
-
         switch (node) {
             case ExpressionSyntax expression:
-                var parent = expression.Parent;
-                return parent.IsKind(SyntaxKind.GotoStatement)
-                    ? binder.BindLabel(expression, diagnostics)
-                    : binder.BindNamespaceOrTypeOrExpression(expression, diagnostics);
+                var parent = expression.parent;
+
+                // TODO Labels
+                // return parent.kind == SyntaxKind.GotoStatement
+                //     ? binder.BindLabel(expression, diagnostics)
+                //     : binder.BindNamespaceOrTypeOrExpression(expression, diagnostics);
+                return binder.BindNamespaceOrTypeOrExpression(expression, diagnostics);
             case StatementSyntax statement:
                 return binder.BindStatement(statement, diagnostics);
             case GlobalStatementSyntax globalStatement:
-                BoundStatement bound = binder.BindStatement(globalStatement.Statement, diagnostics);
-                return new BoundGlobalStatementInitializer(node, bound);
+                // TODO
+                throw ExceptionUtilities.Unreachable();
+                // var bound = binder.BindStatement(globalStatement.Statement, diagnostics);
+                // return new BoundGlobalStatementInitializer(node, bound);
         }
 
         return null;
     }
 
-    internal virtual ControlFlowAnalysis AnalyzeControlFlow(StatementSyntax firstStatement, StatementSyntax lastStatement) {
-        // Only supported on a SyntaxTreeSemanticModel.
+    internal virtual ControlFlowAnalysis AnalyzeControlFlow(
+        StatementSyntax firstStatement,
+        StatementSyntax lastStatement) {
         throw new NotSupportedException();
     }
 
@@ -1268,22 +1173,14 @@ internal abstract class BelteSemanticModel : SemanticModel {
     }
 
     internal virtual DataFlowAnalysis AnalyzeDataFlow(ConstructorInitializerSyntax constructorInitializer) {
-        // Only supported on a SyntaxTreeSemanticModel.
-        throw new NotSupportedException();
-    }
-
-    internal virtual DataFlowAnalysis AnalyzeDataFlow(PrimaryConstructorBaseTypeSyntax primaryConstructorBaseType) {
-        // Only supported on a SyntaxTreeSemanticModel.
         throw new NotSupportedException();
     }
 
     internal virtual DataFlowAnalysis AnalyzeDataFlow(ExpressionSyntax expression) {
-        // Only supported on a SyntaxTreeSemanticModel.
         throw new NotSupportedException();
     }
 
     internal virtual DataFlowAnalysis AnalyzeDataFlow(StatementSyntax firstStatement, StatementSyntax lastStatement) {
-        // Only supported on a SyntaxTreeSemanticModel.
         throw new NotSupportedException();
     }
 
@@ -1291,167 +1188,262 @@ internal abstract class BelteSemanticModel : SemanticModel {
         return AnalyzeDataFlow(statement, statement);
     }
 
-    internal bool TryGetSpeculativeSemanticModelForMethodBody(int position, BaseMethodDeclarationSyntax method, out SemanticModel speculativeModel) {
+    /*
+    TODO
+    internal bool TryGetSpeculativeSemanticModelForMethodBody(
+        int position,
+        BaseMethodDeclarationSyntax method,
+        out SemanticModel speculativeModel) {
         CheckModelAndSyntaxNodeToSpeculate(method);
-        var result = TryGetSpeculativeSemanticModelForMethodBodyCore((SyntaxTreeSemanticModel)this, position, method, out PublicSemanticModel speculativeSyntaxTreeModel);
+
+        var result = TryGetSpeculativeSemanticModelForMethodBodyCore(
+            (SyntaxTreeSemanticModel)this,
+            position,
+            method,
+            out var speculativeSyntaxTreeModel
+        );
+
         speculativeModel = speculativeSyntaxTreeModel;
         return result;
     }
 
-    internal abstract bool TryGetSpeculativeSemanticModelForMethodBodyCore(SyntaxTreeSemanticModel parentModel, int position, BaseMethodDeclarationSyntax method, out PublicSemanticModel speculativeModel);
+    internal abstract bool TryGetSpeculativeSemanticModelForMethodBodyCore(
+        SyntaxTreeSemanticModel parentModel,
+        int position,
+        BaseMethodDeclarationSyntax method,
+        out PublicSemanticModel speculativeModel);
 
-    internal bool TryGetSpeculativeSemanticModelForMethodBody(int position, AccessorDeclarationSyntax accessor, out SemanticModel speculativeModel) {
+    internal bool TryGetSpeculativeSemanticModelForMethodBody(
+        int position,
+        AccessorDeclarationSyntax accessor,
+        out SemanticModel speculativeModel) {
         CheckModelAndSyntaxNodeToSpeculate(accessor);
-        var result = TryGetSpeculativeSemanticModelForMethodBodyCore((SyntaxTreeSemanticModel)this, position, accessor, out PublicSemanticModel speculativeSyntaxTreeModel);
+
+        var result = TryGetSpeculativeSemanticModelForMethodBodyCore(
+            (SyntaxTreeSemanticModel)this,
+            position,
+            accessor,
+            out var speculativeSyntaxTreeModel
+        );
+
         speculativeModel = speculativeSyntaxTreeModel;
         return result;
     }
 
-    internal abstract bool TryGetSpeculativeSemanticModelForMethodBodyCore(SyntaxTreeSemanticModel parentModel, int position, AccessorDeclarationSyntax accessor, out PublicSemanticModel speculativeModel);
+    internal abstract bool TryGetSpeculativeSemanticModelForMethodBodyCore(
+        SyntaxTreeSemanticModel parentModel,
+        int position,
+        AccessorDeclarationSyntax accessor,
+        out PublicSemanticModel speculativeModel);
 
-    internal bool TryGetSpeculativeSemanticModel(int position, TypeSyntax type, out SemanticModel speculativeModel, SpeculativeBindingOption bindingOption = SpeculativeBindingOption.BindAsExpression) {
+    internal bool TryGetSpeculativeSemanticModel(
+        int position,
+        TypeSyntax type,
+        out SemanticModel speculativeModel,
+        SpeculativeBindingOption bindingOption = SpeculativeBindingOption.BindAsExpression) {
         CheckModelAndSyntaxNodeToSpeculate(type);
-        var result = TryGetSpeculativeSemanticModelCore((SyntaxTreeSemanticModel)this, position, type, bindingOption, out PublicSemanticModel speculativeSyntaxTreeModel);
+
+        var result = TryGetSpeculativeSemanticModelCore(
+            (SyntaxTreeSemanticModel)this,
+            position,
+            type,
+            bindingOption,
+            out var speculativeSyntaxTreeModel
+        );
+
         speculativeModel = speculativeSyntaxTreeModel;
         return result;
     }
 
-    internal abstract bool TryGetSpeculativeSemanticModelCore(SyntaxTreeSemanticModel parentModel, int position, TypeSyntax type, SpeculativeBindingOption bindingOption, out PublicSemanticModel speculativeModel);
+    internal abstract bool TryGetSpeculativeSemanticModelCore(
+        SyntaxTreeSemanticModel parentModel,
+        int position,
+        TypeSyntax type,
+        SpeculativeBindingOption bindingOption,
+        out PublicSemanticModel speculativeModel);
 
-    internal bool TryGetSpeculativeSemanticModel(int position, StatementSyntax statement, out SemanticModel speculativeModel) {
+    internal bool TryGetSpeculativeSemanticModel(
+        int position,
+        StatementSyntax statement,
+        out SemanticModel speculativeModel) {
         CheckModelAndSyntaxNodeToSpeculate(statement);
-        var result = TryGetSpeculativeSemanticModelCore((SyntaxTreeSemanticModel)this, position, statement, out PublicSemanticModel speculativeSyntaxTreeModel);
+
+        var result = TryGetSpeculativeSemanticModelCore(
+            (SyntaxTreeSemanticModel)this,
+            position,
+            statement,
+            out var speculativeSyntaxTreeModel
+        );
+
         speculativeModel = speculativeSyntaxTreeModel;
         return result;
     }
 
-    internal abstract bool TryGetSpeculativeSemanticModelCore(SyntaxTreeSemanticModel parentModel, int position, StatementSyntax statement, out PublicSemanticModel speculativeModel);
+    internal abstract bool TryGetSpeculativeSemanticModelCore(
+        SyntaxTreeSemanticModel parentModel,
+        int position,
+        StatementSyntax statement,
+        out PublicSemanticModel speculativeModel);
 
-    internal bool TryGetSpeculativeSemanticModel(int position, EqualsValueClauseSyntax initializer, out SemanticModel speculativeModel) {
+    internal bool TryGetSpeculativeSemanticModel(
+        int position,
+        EqualsValueClauseSyntax initializer,
+        out SemanticModel speculativeModel) {
         CheckModelAndSyntaxNodeToSpeculate(initializer);
-        var result = TryGetSpeculativeSemanticModelCore((SyntaxTreeSemanticModel)this, position, initializer, out PublicSemanticModel speculativeSyntaxTreeModel);
+
+        var result = TryGetSpeculativeSemanticModelCore(
+            (SyntaxTreeSemanticModel)this,
+            position,
+            initializer,
+            out var speculativeSyntaxTreeModel
+        );
+
         speculativeModel = speculativeSyntaxTreeModel;
         return result;
     }
 
-    internal abstract bool TryGetSpeculativeSemanticModelCore(SyntaxTreeSemanticModel parentModel, int position, EqualsValueClauseSyntax initializer, out PublicSemanticModel speculativeModel);
+    internal abstract bool TryGetSpeculativeSemanticModelCore(
+        SyntaxTreeSemanticModel parentModel,
+        int position,
+        EqualsValueClauseSyntax initializer,
+        out PublicSemanticModel speculativeModel);
 
-    internal bool TryGetSpeculativeSemanticModel(int position, ArrowExpressionClauseSyntax expressionBody, out SemanticModel speculativeModel) {
+    internal bool TryGetSpeculativeSemanticModel(
+        int position,
+        ArrowExpressionClauseSyntax expressionBody,
+        out SemanticModel speculativeModel) {
         CheckModelAndSyntaxNodeToSpeculate(expressionBody);
-        var result = TryGetSpeculativeSemanticModelCore((SyntaxTreeSemanticModel)this, position, expressionBody, out PublicSemanticModel speculativeSyntaxTreeModel);
+
+        var result = TryGetSpeculativeSemanticModelCore(
+            (SyntaxTreeSemanticModel)this,
+            position,
+            expressionBody,
+            out var speculativeSyntaxTreeModel
+        );
+
         speculativeModel = speculativeSyntaxTreeModel;
         return result;
     }
 
-    internal abstract bool TryGetSpeculativeSemanticModelCore(SyntaxTreeSemanticModel parentModel, int position, ArrowExpressionClauseSyntax expressionBody, out PublicSemanticModel speculativeModel);
+    internal abstract bool TryGetSpeculativeSemanticModelCore(
+        SyntaxTreeSemanticModel parentModel,
+        int position,
+        ArrowExpressionClauseSyntax expressionBody,
+        out PublicSemanticModel speculativeModel);
 
-    internal bool TryGetSpeculativeSemanticModel(int position, ConstructorInitializerSyntax constructorInitializer, out SemanticModel speculativeModel) {
+    internal bool TryGetSpeculativeSemanticModel(
+        int position,
+        ConstructorInitializerSyntax constructorInitializer,
+        out SemanticModel speculativeModel) {
         CheckModelAndSyntaxNodeToSpeculate(constructorInitializer);
-        var result = TryGetSpeculativeSemanticModelCore((SyntaxTreeSemanticModel)this, position, constructorInitializer, out PublicSemanticModel speculativeSyntaxTreeModel);
+
+        var result = TryGetSpeculativeSemanticModelCore(
+            (SyntaxTreeSemanticModel)this,
+            position,
+            constructorInitializer,
+            out var speculativeSyntaxTreeModel
+        );
+
         speculativeModel = speculativeSyntaxTreeModel;
         return result;
     }
 
-    internal abstract bool TryGetSpeculativeSemanticModelCore(SyntaxTreeSemanticModel parentModel, int position, ConstructorInitializerSyntax constructorInitializer, out PublicSemanticModel speculativeModel);
+    internal abstract bool TryGetSpeculativeSemanticModelCore(
+        SyntaxTreeSemanticModel parentModel,
+        int position,
+        ConstructorInitializerSyntax constructorInitializer,
+        out PublicSemanticModel speculativeModel);
 
-    internal bool TryGetSpeculativeSemanticModel(int position, PrimaryConstructorBaseTypeSyntax constructorInitializer, out SemanticModel speculativeModel) {
-        CheckModelAndSyntaxNodeToSpeculate(constructorInitializer);
-        var result = TryGetSpeculativeSemanticModelCore((SyntaxTreeSemanticModel)this, position, constructorInitializer, out PublicSemanticModel speculativeSyntaxTreeModel);
-        speculativeModel = speculativeSyntaxTreeModel;
-        return result;
-    }
-
-    internal abstract bool TryGetSpeculativeSemanticModelCore(SyntaxTreeSemanticModel parentModel, int position, PrimaryConstructorBaseTypeSyntax constructorInitializer, out PublicSemanticModel speculativeModel);
-
-    internal bool TryGetSpeculativeSemanticModel(int position, CrefSyntax crefSyntax, out SemanticModel speculativeModel) {
-        CheckModelAndSyntaxNodeToSpeculate(crefSyntax);
-        var result = TryGetSpeculativeSemanticModelCore((SyntaxTreeSemanticModel)this, position, crefSyntax, out PublicSemanticModel speculativeSyntaxTreeModel);
-        speculativeModel = speculativeSyntaxTreeModel;
-        return result;
-    }
-
-    internal abstract bool TryGetSpeculativeSemanticModelCore(SyntaxTreeSemanticModel parentModel, int position, CrefSyntax crefSyntax, out PublicSemanticModel speculativeModel);
-
-    internal bool TryGetSpeculativeSemanticModel(int position, AttributeSyntax attribute, out SemanticModel speculativeModel) {
+    internal bool TryGetSpeculativeSemanticModel(
+        int position,
+        AttributeSyntax attribute,
+        out SemanticModel speculativeModel) {
         CheckModelAndSyntaxNodeToSpeculate(attribute);
 
         var binder = GetSpeculativeBinderForAttribute(position, attribute);
-        if (binder == null) {
+
+        if (binder is null) {
             speculativeModel = null;
             return false;
         }
 
-        AliasSymbol aliasOpt;
-        var attributeType = (NamedTypeSymbol)binder.BindType(attribute.Name, BelteDiagnosticQueue.Discarded, out aliasOpt).Type;
-        speculativeModel = ((SyntaxTreeSemanticModel)this).CreateSpeculativeAttributeSemanticModel(position, attribute, binder, aliasOpt, attributeType);
+        var attributeType = (NamedTypeSymbol)binder.BindType(
+            attribute.name,
+            BelteDiagnosticQueue.Discarded,
+            out var aliasOpt
+        ).type;
+
+        speculativeModel = ((SyntaxTreeSemanticModel)this).CreateSpeculativeAttributeSemanticModel(
+            position,
+            attribute,
+            binder,
+            aliasOpt,
+            attributeType
+        );
+
         return true;
     }
+    */
 
-    internal new abstract CSharpSemanticModel ParentModel {
-        get;
-    }
+    internal abstract Conversion ClassifyConversion(
+        ExpressionSyntax expression,
+        ITypeSymbol destination,
+        bool isExplicitInSource = false);
 
-    internal new abstract SyntaxTree syntaxTree {
-        get;
-    }
+    internal Conversion ClassifyConversion(
+        int position,
+        ExpressionSyntax expression,
+        ITypeSymbol destination,
+        bool isExplicitInSource = false) {
+        ArgumentNullException.ThrowIfNull(destination);
 
-    internal abstract Conversion ClassifyConversion(ExpressionSyntax expression, ITypeSymbol destination, bool isExplicitInSource = false);
+        var cdestination = destination as TypeSymbol;
 
-    internal Conversion ClassifyConversion(int position, ExpressionSyntax expression, ITypeSymbol destination, bool isExplicitInSource = false) {
-        if ((object)destination == null) {
-            throw new ArgumentNullException(nameof(destination));
-        }
+        if (expression.kind == SyntaxKind.DeclarationExpression)
+            return Conversion.None;
 
-        TypeSymbol cdestination = destination.EnsureCSharpSymbolOrNull(nameof(destination));
-
-        if (expression.kind == SyntaxKind.DeclarationExpression) {
-            // Conversion from a declaration is unspecified.
-            return Conversion.NoConversion;
-        }
-
-        if (isExplicitInSource) {
+        if (isExplicitInSource)
             return ClassifyConversionForCast(position, expression, cdestination);
-        }
-
-        // Note that it is possible for an expression to be convertible to a type
-        // via both an implicit user-defined conversion and an explicit built-in conversion.
-        // In that case, this method chooses the implicit conversion.
 
         position = CheckAndAdjustPosition(position);
-        var binder = this.GetEnclosingBinder(position);
-        if (binder != null) {
+        var binder = GetEnclosingBinder(position);
+
+        if (binder is not null) {
             var bnode = binder.BindExpression(expression, BelteDiagnosticQueue.Discarded);
 
-            if (bnode != null && !cdestination.IsErrorType()) {
-                var discardedUseSiteInfo = CompoundUseSiteInfo<AssemblySymbol>.Discarded;
-
-                return binder.Conversions.ClassifyConversionFromExpression(bnode, cdestination, isChecked: binder.CheckOverflowAtRuntime, ref discardedUseSiteInfo);
+            if (bnode is not null && !cdestination.IsErrorType()) {
+                return binder.conversions.ClassifyConversionFromExpression(
+                    bnode,
+                    cdestination,
+                    isChecked: binder.checkOverflow
+                );
             }
         }
 
-        return Conversion.NoConversion;
+        return Conversion.None;
     }
 
     internal abstract Conversion ClassifyConversionForCast(ExpressionSyntax expression, TypeSymbol destination);
 
     internal Conversion ClassifyConversionForCast(int position, ExpressionSyntax expression, TypeSymbol destination) {
-        if ((object)destination == null) {
-            throw new ArgumentNullException(nameof(destination));
-        }
+        ArgumentNullException.ThrowIfNull(destination);
 
         position = CheckAndAdjustPosition(position);
-        var binder = this.GetEnclosingBinder(position);
-        if (binder != null) {
+        var binder = GetEnclosingBinder(position);
+
+        if (binder is not null) {
             var bnode = binder.BindExpression(expression, BelteDiagnosticQueue.Discarded);
 
-            if (bnode != null && !destination.IsErrorType()) {
-                var discardedUseSiteInfo = CompoundUseSiteInfo<AssemblySymbol>.Discarded;
-
-                return binder.Conversions.ClassifyConversionFromExpression(bnode, destination, isChecked: binder.CheckOverflowAtRuntime, ref discardedUseSiteInfo, forCast: true);
+            if (bnode is not null && !destination.IsErrorType()) {
+                return binder.conversions.ClassifyConversionFromExpression(
+                    bnode,
+                    destination,
+                    isChecked: binder.checkOverflow
+                );
             }
         }
 
-        return Conversion.NoConversion;
+        return Conversion.None;
     }
 
     internal abstract ISymbol GetDeclaredSymbol(
@@ -1524,7 +1516,7 @@ internal abstract class BelteSemanticModel : SemanticModel {
             foreach (var location in symbol.locations) {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                if (location.tree == this.syntaxTree && parameter.span.Contains(location.span))
+                if (location.tree == syntaxTree && parameter.span.Contains(location.span))
                     return symbol;
             }
         }
@@ -1532,56 +1524,56 @@ internal abstract class BelteSemanticModel : SemanticModel {
         return null;
     }
 
-    internal abstract ITypeParameterSymbol GetDeclaredSymbol(TypeParameterSyntax typeParameter, CancellationToken cancellationToken = default(CancellationToken));
+    internal abstract ITemplateParameterSymbol GetDeclaredSymbolT(
+        ParameterSyntax templateParameter,
+        CancellationToken cancellationToken = default);
 
     internal BinderFlags GetSemanticModelBinderFlags() {
-        return this.IgnoresAccessibility
+        return ignoresAccessibility
             ? BinderFlags.SemanticModel | BinderFlags.IgnoreAccessibility
             : BinderFlags.SemanticModel;
     }
 
-    internal ILocalSymbol GetDeclaredSymbol(ForEachStatementSyntax forEachStatement) {
-        Binder enclosingBinder = this.GetEnclosingBinder(GetAdjustedNodePosition(forEachStatement));
+    internal IDataContainerSymbol GetDeclaredSymbol(ForEachStatementSyntax forEachStatement) {
+        var enclosingBinder = GetEnclosingBinder(GetAdjustedNodePosition(forEachStatement));
 
-        if (enclosingBinder == null) {
+        if (enclosingBinder is null)
             return null;
-        }
 
-        Binder foreachBinder = enclosingBinder.GetBinder(forEachStatement);
+        var foreachBinder = enclosingBinder.GetBinder(forEachStatement);
 
-        // Binder.GetBinder can fail in presence of syntax errors.
-        if (foreachBinder == null) {
+        if (foreachBinder is null)
             return null;
-        }
 
-        LocalSymbol local = foreachBinder.GetDeclaredLocalsForScope(forEachStatement).FirstOrDefault();
-        return (local is SourceLocalSymbol { DeclarationKind: LocalDeclarationKind.ForEachIterationVariable } sourceLocal
-            ? GetAdjustedLocalSymbol(sourceLocal)
-            : local).GetPublicSymbol();
+        var local = foreachBinder.GetDeclaredLocalsForScope(forEachStatement).FirstOrDefault();
+
+        return local is SourceDataContainerSymbol { declarationKind: DataContainerDeclarationKind.ForEachLocal }
+            sourceLocal
+                ? GetAdjustedLocalSymbol(sourceLocal)
+                : local;
     }
 
-    internal abstract LocalSymbol GetAdjustedLocalSymbol(SourceLocalSymbol originalSymbol);
+    internal abstract DataContainerSymbol GetAdjustedLocalSymbol(SourceDataContainerSymbol originalSymbol);
 
-    internal ILocalSymbol GetDeclaredSymbol(CatchDeclarationSyntax catchDeclaration) {
-        BelteSyntaxNode catchClause = catchDeclaration.Parent; //Syntax->Binder map is keyed on clause, not decl
+    internal IDataContainerSymbol GetDeclaredSymbol(CatchClauseDeclarationSyntax catchDeclaration) {
+        var catchClause = catchDeclaration.parent;
         Debug.Assert(catchClause.kind == SyntaxKind.CatchClause);
-        Binder enclosingBinder = this.GetEnclosingBinder(GetAdjustedNodePosition(catchClause));
 
-        if (enclosingBinder == null) {
+        var enclosingBinder = GetEnclosingBinder(GetAdjustedNodePosition(catchClause));
+
+        if (enclosingBinder is null)
             return null;
-        }
 
-        Binder catchBinder = enclosingBinder.GetBinder(catchClause);
+        var catchBinder = enclosingBinder.GetBinder(catchClause);
 
-        // Binder.GetBinder can fail in presence of syntax errors.
-        if (catchBinder == null) {
+        if (catchBinder is null)
             return null;
-        }
 
         catchBinder = enclosingBinder.GetBinder(catchClause);
-        LocalSymbol local = catchBinder.GetDeclaredLocalsForScope(catchClause).FirstOrDefault();
-        return ((object)local != null && local.DeclarationKind == LocalDeclarationKind.CatchVariable)
-            ? local.GetPublicSymbol()
+        var local = catchBinder.GetDeclaredLocalsForScope(catchClause).FirstOrDefault();
+
+        return (local is not null && local.declarationKind == DataContainerDeclarationKind.CatchVariable)
+            ? local
             : null;
     }
 
@@ -1592,383 +1584,250 @@ internal abstract class BelteSemanticModel : SemanticModel {
         SymbolInfoOptions options,
         out LookupResultKind resultKind,
         out ImmutableArray<Symbol> memberGroup) {
-        memberGroup = ImmutableArray<Symbol>.Empty;
-        OneOrMany<Symbol> symbols = OneOrMany<Symbol>.Empty;
+        memberGroup = [];
+        var symbols = OneOrMany<Symbol>.Empty;
         resultKind = LookupResultKind.Viable;
 
         switch (boundNode.kind) {
             case BoundKind.MethodGroup:
-                symbols = GetMethodGroupSemanticSymbols((BoundMethodGroup)boundNode, boundNodeForSyntacticParent, binderOpt, out resultKind, out isDynamic, out memberGroup);
-                break;
+                symbols = GetMethodGroupSemanticSymbols(
+                    (BoundMethodGroup)boundNode,
+                    boundNodeForSyntacticParent,
+                    binderOpt,
+                    out resultKind,
+                    out memberGroup
+                );
 
+                break;
             case BoundKind.PropertyGroup:
-                symbols = GetPropertyGroupSemanticSymbols((BoundPropertyGroup)boundNode, boundNodeForSyntacticParent, binderOpt, out resultKind, out memberGroup);
+                symbols = GetPropertyGroupSemanticSymbols(
+                    (BoundPropertyGroup)boundNode,
+                    boundNodeForSyntacticParent,
+                    binderOpt,
+                    out resultKind,
+                    out memberGroup
+                );
+
                 break;
+            case BoundKind.ErrorExpression: {
+                    var expr = (BoundErrorExpression)boundNode;
+                    resultKind = expr.resultKind;
 
-            case BoundKind.BadExpression: {
-                    var expr = (BoundBadExpression)boundNode;
-                    resultKind = expr.ResultKind;
-
-                    if (expr.Syntax.kind is SyntaxKind.ObjectCreationExpression or SyntaxKind.ImplicitObjectCreationExpression) {
+                    if (expr.syntax.kind is SyntaxKind.ObjectCreationExpression) {
                         if (resultKind == LookupResultKind.NotCreatable) {
-                            return OneOrMany.Create(expr.Symbols);
-                        } else if (expr.Type.IsDelegateType()) {
-                            resultKind = LookupResultKind.Empty;
-                            return symbols;
+                            return OneOrMany.Create(expr.symbols);
                         }
 
-                        memberGroup = expr.Symbols;
+                        memberGroup = expr.symbols;
                     }
 
-                    return OneOrMany.Create(expr.Symbols);
+                    return OneOrMany.Create(expr.symbols);
                 }
-
-            case BoundKind.DelegateCreationExpression:
-                break;
-
             case BoundKind.TypeExpression: {
                     var boundType = (BoundTypeExpression)boundNode;
 
-                    // Watch out for not creatable types within object creation syntax
-                    if (boundNodeForSyntacticParent != null &&
-                       boundNodeForSyntacticParent.Syntax.kind == SyntaxKind.ObjectCreationExpression &&
-                       ((ObjectCreationExpressionSyntax)boundNodeForSyntacticParent.Syntax).Type == boundType.Syntax &&
-                       boundNodeForSyntacticParent.Kind == BoundKind.BadExpression &&
-                       ((BoundBadExpression)boundNodeForSyntacticParent).ResultKind == LookupResultKind.NotCreatable) {
+                    if (boundNodeForSyntacticParent is not null &&
+                       boundNodeForSyntacticParent.syntax.kind == SyntaxKind.ObjectCreationExpression &&
+                       ((ObjectCreationExpressionSyntax)boundNodeForSyntacticParent.syntax).type == boundType.syntax &&
+                       boundNodeForSyntacticParent.kind == BoundKind.ErrorExpression &&
+                       ((BoundErrorExpression)boundNodeForSyntacticParent).resultKind == LookupResultKind.NotCreatable) {
                         resultKind = LookupResultKind.NotCreatable;
                     }
 
-                    // could be a type or alias.
-                    var typeSymbol = boundType.AliasOpt ?? (Symbol)boundType.Type;
+                    var typeSymbol = boundType.alias ?? (Symbol)boundType.type;
 
-                    var originalErrorType = typeSymbol.OriginalDefinition as ErrorTypeSymbol;
-                    if ((object)originalErrorType != null) {
-                        resultKind = originalErrorType.ResultKind;
-                        symbols = OneOrMany.Create(originalErrorType.CandidateSymbols);
+                    if (typeSymbol.originalDefinition is ErrorTypeSymbol originalErrorType) {
+                        resultKind = originalErrorType.resultKind;
+                        symbols = OneOrMany.Create(originalErrorType.candidateSymbols);
                     } else {
                         symbols = OneOrMany.Create(typeSymbol);
                     }
                 }
+
                 break;
+            case BoundKind.CallExpression: {
+                    var call = (BoundCallExpression)boundNode;
 
-            case BoundKind.TypeOrValueExpression: {
-                    // If we're seeing a node of this kind, then we failed to resolve the member access
-                    // as either a type or a property/field/event/local/parameter.  In such cases,
-                    // the second interpretation applies so just visit the node for that.
-                    BoundExpression valueExpression = ((BoundTypeOrValueExpression)boundNode).Data.ValueExpression;
-                    return GetSemanticSymbols(valueExpression, boundNodeForSyntacticParent, binderOpt, options, out isDynamic, out resultKind, out memberGroup);
-                }
-
-            case BoundKind.Call: {
-                    // Either overload resolution succeeded for this call or it did not. If it
-                    // did not succeed then we've stashed the original method symbols from the
-                    // method group, and we should use those as the symbols displayed for the
-                    // call. If it did succeed then we did not stash any symbols; just fall
-                    // through to the default case.
-
-                    var call = (BoundCall)boundNode;
-                    if (call.OriginalMethodsOpt.IsDefault) {
-                        if ((object)call.Method != null) {
-                            symbols = CreateReducedExtensionMethodIfPossible(call);
-                            resultKind = call.ResultKind;
-                        }
-                    } else {
-                        symbols = StaticCast<Symbol>.From(CreateReducedExtensionMethodsFromOriginalsIfNecessary(call, Compilation));
-                        resultKind = call.ResultKind;
+                    if (call.method is not null) {
+                        symbols = CreateReducedExtensionMethodIfPossible(call);
+                        resultKind = call.resultKind;
                     }
                 }
-                break;
 
-            case BoundKind.FunctionPointerInvocation: {
-                    var invocation = (BoundFunctionPointerInvocation)boundNode;
-                    symbols = OneOrMany.Create<Symbol>(invocation.FunctionPointer);
-                    resultKind = invocation.ResultKind;
+                break;
+            case BoundKind.FunctionPointerCallExpression: {
+                    var invocation = (BoundFunctionPointerCallExpression)boundNode;
+                    symbols = OneOrMany.Create<Symbol>(invocation.functionPointer);
+                    resultKind = invocation.resultKind;
                     break;
                 }
-
             case BoundKind.UnconvertedAddressOfOperator: {
-                    // We try to match the results given for a similar piece of syntax here: bad invocations.
-                    // A BoundUnconvertedAddressOfOperator represents this syntax: &M
-                    // Similarly, a BoundCall for a bad invocation represents this syntax: M(args)
-                    // Calling GetSymbolInfo on the syntax will return an array of candidate symbols that were
-                    // looked up, but calling GetMemberGroup will return an empty array. So, we ignore the member
-                    // group result in the call below.
                     symbols = GetMethodGroupSemanticSymbols(
-                        ((BoundUnconvertedAddressOfOperator)boundNode).Operand,
-                        boundNodeForSyntacticParent, binderOpt, out resultKind, out isDynamic, methodGroup: out _);
+                        ((BoundUnconvertedAddressOfOperator)boundNode).operand,
+                        boundNodeForSyntacticParent,
+                        binderOpt,
+                        out resultKind,
+                        methodGroup: out _
+                    );
+
                     break;
                 }
+            case BoundKind.IndexerAccessExpression: {
+                    var indexerAccess = (BoundIndexerAccessExpression)boundNode;
+                    Debug.Assert(indexerAccess.index is not null);
 
-            case BoundKind.IndexerAccess: {
-                    // As for BoundCall, pull out stashed candidates if overload resolution failed.
+                    resultKind = indexerAccess.resultKind;
 
-                    BoundIndexerAccess indexerAccess = (BoundIndexerAccess)boundNode;
-                    Debug.Assert((object)indexerAccess.Indexer != null);
-
-                    resultKind = indexerAccess.ResultKind;
-
-                    ImmutableArray<PropertySymbol> originalIndexersOpt = indexerAccess.OriginalIndexersOpt;
-                    symbols = originalIndexersOpt.IsDefault ? OneOrMany.Create<Symbol>(indexerAccess.Indexer) : StaticCast<Symbol>.From(OneOrMany.Create(originalIndexersOpt));
+                    symbols = OneOrMany.Create<Symbol>(indexerAccess.method);
                 }
+
                 break;
+            case BoundKind.CastExpression:
+                var conversion = (BoundCastExpression)boundNode;
 
-            case BoundKind.ImplicitIndexerAccess:
-                return GetSemanticSymbols(((BoundImplicitIndexerAccess)boundNode).IndexerOrSliceAccess,
-                    boundNodeForSyntacticParent, binderOpt, options, out isDynamic, out resultKind, out memberGroup);
+                if (conversion.conversion.kind.IsUserDefinedConversion())
+                    // TODO Need to update all uses of GetSymbolsAndResultKind to use a bound nodes stored original candidate set
+                    // we currently don't store the candidate set
+                    GetSymbolsAndResultKind(conversion, conversion.conversion.method, [conversion.conversion.method], out symbols, out resultKind);
+                else
+                    goto default;
 
-            case BoundKind.EventAssignmentOperator:
-                var eventAssignment = (BoundEventAssignmentOperator)boundNode;
-                isDynamic = eventAssignment.IsDynamic;
-                var eventSymbol = eventAssignment.Event;
-                var methodSymbol = eventAssignment.IsAddition ? eventSymbol.AddMethod : eventSymbol.RemoveMethod;
-                if ((object)methodSymbol == null) {
-                    symbols = OneOrMany<Symbol>.Empty;
-                    resultKind = LookupResultKind.Empty;
-                } else {
-                    symbols = OneOrMany.Create<Symbol>(methodSymbol);
-                    resultKind = eventAssignment.ResultKind;
-                }
                 break;
-
-            case BoundKind.EventAccess when boundNodeForSyntacticParent is BoundEventAssignmentOperator { ResultKind: LookupResultKind.Viable } parentOperator &&
-                                            boundNode.ExpressionSymbol is Symbol accessSymbol &&
-                                            boundNode != parentOperator.Argument &&
-                                            parentOperator.Event.Equals(accessSymbol, TypeCompareKind.AllNullableIgnoreOptions):
-                // When we're looking at the left-hand side of an event assignment, we synthesize a BoundEventAccess node. This node does not have
-                // nullability information, however, so if we're in that case then we need to grab the event symbol from the parent event assignment
-                // which does have the nullability-reinferred symbol
-                symbols = OneOrMany.Create<Symbol>(parentOperator.Event);
-                resultKind = parentOperator.ResultKind;
-                break;
-
-            case BoundKind.Conversion:
-                var conversion = (BoundConversion)boundNode;
-                isDynamic = conversion.ConversionKind.IsDynamic();
-                if (!isDynamic) {
-                    if ((conversion.ConversionKind == ConversionKind.MethodGroup) && conversion.IsExtensionMethod) {
-                        var symbol = conversion.SymbolOpt;
-                        Debug.Assert((object)symbol != null);
-                        symbols = OneOrMany.Create<Symbol>(ReducedExtensionMethodSymbol.Create(symbol));
-                        resultKind = conversion.ResultKind;
-                    } else if (conversion.ConversionKind.IsUserDefinedConversion()) {
-                        GetSymbolsAndResultKind(conversion, conversion.SymbolOpt, conversion.OriginalUserDefinedConversionsOpt, out symbols, out resultKind);
-                    } else {
-                        goto default;
-                    }
-                }
-                break;
-
             case BoundKind.BinaryOperator:
-                GetSymbolsAndResultKind((BoundBinaryOperator)boundNode, out isDynamic, ref resultKind, ref symbols);
+                GetSymbolsAndResultKind((BoundBinaryOperator)boundNode, ref resultKind, ref symbols);
                 break;
-
             case BoundKind.UnaryOperator:
-                GetSymbolsAndResultKind((BoundUnaryOperator)boundNode, out isDynamic, ref resultKind, ref symbols);
+                GetSymbolsAndResultKind((BoundUnaryOperator)boundNode, ref resultKind, ref symbols);
                 break;
-
-            case BoundKind.UserDefinedConditionalLogicalOperator:
-                var @operator = (BoundUserDefinedConditionalLogicalOperator)boundNode;
-                isDynamic = false;
-                GetSymbolsAndResultKind(@operator, @operator.LogicalOperator, @operator.OriginalUserDefinedOperatorsOpt, out symbols, out resultKind);
-                break;
-
             case BoundKind.CompoundAssignmentOperator:
-                GetSymbolsAndResultKind((BoundCompoundAssignmentOperator)boundNode, out isDynamic, ref resultKind, ref symbols);
+                GetSymbolsAndResultKind((BoundCompoundAssignmentOperator)boundNode, ref resultKind, ref symbols);
                 break;
-
             case BoundKind.IncrementOperator:
-                GetSymbolsAndResultKind((BoundIncrementOperator)boundNode, out isDynamic, ref resultKind, ref symbols);
+                GetSymbolsAndResultKind((BoundIncrementOperator)boundNode, ref resultKind, ref symbols);
                 break;
-
-            case BoundKind.AwaitExpression:
-                var await = (BoundAwaitExpression)boundNode;
-                isDynamic = await.AwaitableInfo.IsDynamic;
-                goto default;
-
             case BoundKind.ConditionalOperator:
                 var conditional = (BoundConditionalOperator)boundNode;
-                Debug.Assert(conditional.ExpressionSymbol is null);
-                isDynamic = conditional.IsDynamic;
+                Debug.Assert(conditional.expressionSymbol is null);
                 goto default;
-
             case BoundKind.Attribute: {
-                    Debug.Assert(boundNodeForSyntacticParent == null);
+                    Debug.Assert(boundNodeForSyntacticParent is null);
                     var attribute = (BoundAttribute)boundNode;
-                    resultKind = attribute.ResultKind;
+                    resultKind = attribute.resultKind;
 
-                    // If attribute name bound to a single named type or an error type
-                    // with a single named type candidate symbol, we will return constructors
-                    // of the named type in the semantic info.
-                    // Otherwise, we will return the error type candidate symbols.
+                    var namedType = (NamedTypeSymbol)attribute.type;
 
-                    var namedType = (NamedTypeSymbol)attribute.Type;
                     if (namedType.IsErrorType()) {
                         Debug.Assert(resultKind != LookupResultKind.Viable);
                         var errorType = (ErrorTypeSymbol)namedType;
-                        var candidateSymbols = errorType.CandidateSymbols;
+                        var candidateSymbols = errorType.candidateSymbols;
 
-                        // If error type has a single named type candidate symbol, we want to
-                        // use that type for symbol info.
-                        if (candidateSymbols.Length == 1 && candidateSymbols[0] is NamedTypeSymbol) {
-                            namedType = (NamedTypeSymbol)candidateSymbols[0];
+                        if (candidateSymbols.Length == 1 && candidateSymbols[0] is NamedTypeSymbol symbol) {
+                            namedType = symbol;
                         } else {
                             symbols = OneOrMany.Create(candidateSymbols);
                             break;
                         }
                     }
 
-                    AdjustSymbolsForObjectCreation(attribute, namedType, attribute.Constructor, binderOpt, ref resultKind, ref symbols, ref memberGroup);
+                    AdjustSymbolsForObjectCreation(
+                        attribute,
+                        namedType,
+                        attribute.constructor,
+                        binderOpt,
+                        ref resultKind,
+                        ref symbols,
+                        ref memberGroup
+                    );
                 }
-                break;
 
-            case BoundKind.QueryClause: {
-                    var query = (BoundQueryClause)boundNode;
-                    var builder = ArrayBuilder<Symbol>.GetInstance();
-                    if (query.Operation != null && (object)query.Operation.ExpressionSymbol != null) builder.Add(query.Operation.ExpressionSymbol);
-                    if ((object)query.DefinedSymbol != null) builder.Add(query.DefinedSymbol);
-                    if (query.Cast != null && (object)query.Cast.ExpressionSymbol != null) builder.Add(query.Cast.ExpressionSymbol);
-                    symbols = builder.ToOneOrManyAndFree();
-                }
                 break;
-
-            case BoundKind.DynamicInvocation:
-                var dynamicInvocation = (BoundDynamicInvocation)boundNode;
-                Debug.Assert(dynamicInvocation.ExpressionSymbol is null);
-                memberGroup = dynamicInvocation.ApplicableMethods.Cast<MethodSymbol, Symbol>();
-                symbols = OneOrMany.Create(memberGroup);
-                isDynamic = true;
-                break;
-
-            case BoundKind.DynamicCollectionElementInitializer:
-                var collectionInit = (BoundDynamicCollectionElementInitializer)boundNode;
-                Debug.Assert(collectionInit.ExpressionSymbol is null);
-                memberGroup = collectionInit.ApplicableMethods.Cast<MethodSymbol, Symbol>();
-                symbols = OneOrMany.Create(memberGroup);
-                isDynamic = true;
-                break;
-
-            case BoundKind.DynamicIndexerAccess:
-                var dynamicIndexer = (BoundDynamicIndexerAccess)boundNode;
-                Debug.Assert(dynamicIndexer.ExpressionSymbol is null);
-                memberGroup = dynamicIndexer.ApplicableIndexers.Cast<PropertySymbol, Symbol>();
-                symbols = OneOrMany.Create(memberGroup);
-                isDynamic = true;
-                break;
-
-            case BoundKind.DynamicMemberAccess:
-                Debug.Assert((object)boundNode.ExpressionSymbol == null);
-                isDynamic = true;
-                break;
-
-            case BoundKind.DynamicObjectCreationExpression:
-                var objectCreation = (BoundDynamicObjectCreationExpression)boundNode;
-                memberGroup = objectCreation.ApplicableMethods.Cast<MethodSymbol, Symbol>();
-                symbols = OneOrMany.Create(memberGroup);
-                isDynamic = true;
-                break;
-
             case BoundKind.ObjectCreationExpression:
                 var boundObjectCreation = (BoundObjectCreationExpression)boundNode;
 
-                if ((object)boundObjectCreation.Constructor != null) {
-                    Debug.Assert(boundObjectCreation.ConstructorsGroup.Contains(boundObjectCreation.Constructor));
-                    symbols = OneOrMany.Create<Symbol>(boundObjectCreation.Constructor);
-                } else if (boundObjectCreation.ConstructorsGroup.Length > 0) {
-                    symbols = StaticCast<Symbol>.From(OneOrMany.Create(boundObjectCreation.ConstructorsGroup));
-                    resultKind = resultKind.WorseResultKind(LookupResultKind.OverloadResolutionFailure);
+                if (boundObjectCreation.constructor is not null) {
+                    symbols = OneOrMany.Create<Symbol>(boundObjectCreation.constructor);
                 }
 
-                memberGroup = boundObjectCreation.ConstructorsGroup.Cast<MethodSymbol, Symbol>();
+                memberGroup = [boundObjectCreation.constructor];
                 break;
+            case BoundKind.ThisExpression:
+            case BoundKind.BaseExpression: {
+                    var binder = binderOpt ?? GetEnclosingBinder(GetAdjustedNodePosition(boundNode.syntax));
+                    var containingType = binder.containingType;
+                    var containingMember = binder.containingMember;
 
-            case BoundKind.ThisReference:
-            case BoundKind.BaseReference: {
-                    Binder binder = binderOpt ?? GetEnclosingBinder(GetAdjustedNodePosition(boundNode.Syntax));
-                    NamedTypeSymbol containingType = binder.ContainingType;
-                    var containingMember = binder.ContainingMember();
-
-                    var thisParam = GetThisParameter(boundNode.Type, containingType, containingMember, out resultKind);
-                    symbols = thisParam != null ? OneOrMany.Create<Symbol>(thisParam) : OneOrMany<Symbol>.Empty;
+                    var thisParam = GetThisParameter(boundNode.type, containingType, containingMember, out resultKind);
+                    symbols = thisParam is not null ? OneOrMany.Create<Symbol>(thisParam) : OneOrMany<Symbol>.Empty;
                 }
+
                 break;
-
-            case BoundKind.FromEndIndexExpression: {
-                    var fromEndIndexExpression = (BoundFromEndIndexExpression)boundNode;
-                    if ((object)fromEndIndexExpression.MethodOpt != null) {
-                        symbols = OneOrMany.Create<Symbol>(fromEndIndexExpression.MethodOpt);
-                    }
-                    break;
-                }
-
-            case BoundKind.RangeExpression: {
-                    var rangeExpression = (BoundRangeExpression)boundNode;
-                    if ((object)rangeExpression.MethodOpt != null) {
-                        symbols = OneOrMany.Create<Symbol>(rangeExpression.MethodOpt);
-                    }
-                    break;
-                }
-
             default: {
-                    if (boundNode.ExpressionSymbol is Symbol symbol) {
+                    if (boundNode.expressionSymbol is Symbol symbol) {
                         symbols = OneOrMany.Create(symbol);
-                        resultKind = boundNode.ResultKind;
+                        resultKind = boundNode.resultKind;
                     }
                 }
+
                 break;
         }
 
-        if (boundNodeForSyntacticParent != null && (options & SymbolInfoOptions.PreferConstructorsToType) != 0) {
-            // Adjust symbols to get the constructors if we're T in a "new T(...)".
-            AdjustSymbolsForObjectCreation(boundNode, boundNodeForSyntacticParent, binderOpt, ref resultKind, ref symbols, ref memberGroup);
+        if (boundNodeForSyntacticParent is not null && (options & SymbolInfoOptions.PreferConstructorsToType) != 0) {
+            AdjustSymbolsForObjectCreation(
+                boundNode,
+                boundNodeForSyntacticParent,
+                binderOpt,
+                ref resultKind,
+                ref symbols,
+                ref memberGroup
+            );
         }
 
         return symbols;
     }
 
-    private static ParameterSymbol GetThisParameter(TypeSymbol typeOfThis, NamedTypeSymbol containingType, Symbol containingMember, out LookupResultKind resultKind) {
-        if ((object)containingMember == null || (object)containingType == null) {
-            // not in a member of a type (can happen when speculating)
+    private static ParameterSymbol GetThisParameter(
+        TypeSymbol typeOfThis,
+        NamedTypeSymbol containingType,
+        Symbol containingMember,
+        out LookupResultKind resultKind) {
+        if (containingMember is null || containingType is null) {
             resultKind = LookupResultKind.NotReferencable;
             return new ThisParameterSymbol(containingMember as MethodSymbol, typeOfThis);
         }
 
         ParameterSymbol thisParam;
 
-        switch (containingMember.Kind) {
+        switch (containingMember.kind) {
             case SymbolKind.Method:
             case SymbolKind.Field:
             case SymbolKind.Property:
-                if (containingMember.IsStatic) {
-                    // in a static member
+                if (containingMember.isStatic) {
                     resultKind = LookupResultKind.StaticInstanceMismatch;
                     thisParam = new ThisParameterSymbol(containingMember as MethodSymbol, containingType);
                 } else {
                     if ((object)typeOfThis == ErrorTypeSymbol.UnknownResultType) {
-                        // in an instance member, but binder considered this/base unreferenceable
                         thisParam = new ThisParameterSymbol(containingMember as MethodSymbol, containingType);
                         resultKind = LookupResultKind.NotReferencable;
                     } else {
-                        switch (containingMember.Kind) {
+                        switch (containingMember.kind) {
                             case SymbolKind.Method:
                                 resultKind = LookupResultKind.Viable;
                                 thisParam = containingMember.EnclosingThisSymbol();
                                 break;
-
-                            // Fields and properties can't access 'this' since
-                            // initializers are run in the constructor
                             case SymbolKind.Field:
                             case SymbolKind.Property:
                                 resultKind = LookupResultKind.NotReferencable;
-                                thisParam = containingMember.EnclosingThisSymbol() ?? new ThisParameterSymbol(null, containingType);
-                                break;
+                                thisParam = containingMember.EnclosingThisSymbol()
+                                    ?? new ThisParameterSymbol(null, containingType);
 
+                                break;
                             default:
-                                throw ExceptionUtilities.UnexpectedValue(containingMember.Kind);
+                                throw ExceptionUtilities.UnexpectedValue(containingMember.kind);
                         }
                     }
                 }
-                break;
 
+                break;
             default:
                 thisParam = new ThisParameterSymbol(containingMember as MethodSymbol, typeOfThis);
                 resultKind = LookupResultKind.NotReferencable;
@@ -1978,138 +1837,190 @@ internal abstract class BelteSemanticModel : SemanticModel {
         return thisParam;
     }
 
-    private static void GetSymbolsAndResultKind(BoundUnaryOperator unaryOperator, out bool isDynamic, ref LookupResultKind resultKind, ref OneOrMany<Symbol> symbols) {
-        UnaryOperatorKind operandType = unaryOperator.OperatorKind.OperandTypes();
-        isDynamic = unaryOperator.OperatorKind.IsDynamic();
+    private static void GetSymbolsAndResultKind(
+        BoundUnaryOperator unaryOperator,
+        ref LookupResultKind resultKind,
+        ref OneOrMany<Symbol> symbols) {
+        var operandType = unaryOperator.operatorKind.OperandTypes();
 
-        if (operandType == 0 || operandType == UnaryOperatorKind.UserDefined || unaryOperator.ResultKind != LookupResultKind.Viable) {
-            if (!isDynamic) {
-                GetSymbolsAndResultKind(unaryOperator, unaryOperator.MethodOpt, unaryOperator.OriginalUserDefinedOperatorsOpt, out symbols, out resultKind);
-            }
+        if (operandType == 0 ||
+            operandType == UnaryOperatorKind.UserDefined ||
+            unaryOperator.resultKind != LookupResultKind.Viable) {
+            GetSymbolsAndResultKind(
+                unaryOperator,
+                unaryOperator.method,
+                [unaryOperator.method],
+                out symbols,
+                out resultKind
+            );
         } else {
-            Debug.Assert((object)unaryOperator.MethodOpt == null && unaryOperator.OriginalUserDefinedOperatorsOpt.IsDefaultOrEmpty);
-            UnaryOperatorKind op = unaryOperator.OperatorKind.Operator();
-            symbols = OneOrMany.Create<Symbol>(new SynthesizedIntrinsicOperatorSymbol(unaryOperator.Operand.Type.StrippedType(),
-                                                                                      OperatorFacts.UnaryOperatorNameFromOperatorKind(op, isChecked: unaryOperator.OperatorKind.IsChecked()),
-                                                                                      unaryOperator.Type.StrippedType()));
-            resultKind = unaryOperator.ResultKind;
+            Debug.Assert(unaryOperator.method is null);
+            var op = unaryOperator.operatorKind.Operator();
+
+            symbols = OneOrMany.Create<Symbol>(
+                new SynthesizedIntrinsicOperatorSymbol(
+                    unaryOperator.operand.type.StrippedType(),
+                    OperatorFacts.GetUnaryOperatorNameFromKind(
+                        op
+                    // isChecked: unaryOperator.operatorKind.IsChecked()
+                    ),
+                    unaryOperator.type.StrippedType()
+                )
+            );
+
+            resultKind = unaryOperator.resultKind;
         }
     }
 
-    private static void GetSymbolsAndResultKind(BoundIncrementOperator increment, out bool isDynamic, ref LookupResultKind resultKind, ref OneOrMany<Symbol> symbols) {
-        UnaryOperatorKind operandType = increment.OperatorKind.OperandTypes();
-        isDynamic = increment.OperatorKind.IsDynamic();
+    private static void GetSymbolsAndResultKind(
+        BoundIncrementOperator increment,
+        ref LookupResultKind resultKind,
+        ref OneOrMany<Symbol> symbols) {
+        var operandType = increment.operatorKind.OperandTypes();
 
-        if (operandType == 0 || operandType == UnaryOperatorKind.UserDefined || increment.ResultKind != LookupResultKind.Viable) {
-            if (!isDynamic) {
-                GetSymbolsAndResultKind(increment, increment.MethodOpt, increment.OriginalUserDefinedOperatorsOpt, out symbols, out resultKind);
-            }
+        if (operandType == 0 ||
+            operandType == UnaryOperatorKind.UserDefined ||
+            increment.resultKind != LookupResultKind.Viable) {
+            GetSymbolsAndResultKind(increment, increment.method, [increment.method], out symbols, out resultKind);
         } else {
-            Debug.Assert((object)increment.MethodOpt == null && increment.OriginalUserDefinedOperatorsOpt.IsDefaultOrEmpty);
-            UnaryOperatorKind op = increment.OperatorKind.Operator();
-            TypeSymbol opType = increment.Operand.Type.StrippedType();
-            symbols = OneOrMany.Create<Symbol>(new SynthesizedIntrinsicOperatorSymbol(opType,
-                                                                                      OperatorFacts.UnaryOperatorNameFromOperatorKind(op, isChecked: increment.OperatorKind.IsChecked()),
-                                                                                      opType));
-            resultKind = increment.ResultKind;
+            Debug.Assert(increment.method is null);
+            var op = increment.operatorKind.Operator();
+            var opType = increment.operand.type.StrippedType();
+
+            symbols = OneOrMany.Create<Symbol>(
+                new SynthesizedIntrinsicOperatorSymbol(
+                    opType,
+                    OperatorFacts.GetUnaryOperatorNameFromKind(op/*, isChecked: increment.operatorKind.IsChecked()*/),
+                    opType
+                )
+            );
+
+            resultKind = increment.resultKind;
         }
     }
 
-    private static void GetSymbolsAndResultKind(BoundBinaryOperator binaryOperator, out bool isDynamic, ref LookupResultKind resultKind, ref OneOrMany<Symbol> symbols) {
-        BinaryOperatorKind operandType = binaryOperator.OperatorKind.OperandTypes();
-        BinaryOperatorKind op = binaryOperator.OperatorKind.Operator();
-        isDynamic = binaryOperator.OperatorKind.IsDynamic();
+    private static void GetSymbolsAndResultKind(
+        BoundBinaryOperator binaryOperator,
+        ref LookupResultKind resultKind,
+        ref OneOrMany<Symbol> symbols) {
+        var operandType = binaryOperator.operatorKind.OperandTypes();
+        var op = binaryOperator.operatorKind.Operator();
 
-        if (operandType == 0 || operandType == BinaryOperatorKind.UserDefined || binaryOperator.ResultKind != LookupResultKind.Viable || binaryOperator.OperatorKind.IsLogical()) {
-            if (!isDynamic) {
-                GetSymbolsAndResultKind(binaryOperator, binaryOperator.Method, binaryOperator.OriginalUserDefinedOperatorsOpt, out symbols, out resultKind);
-            }
+        if (operandType == 0 ||
+            operandType == BinaryOperatorKind.UserDefined ||
+            binaryOperator.resultKind != LookupResultKind.Viable ||
+            binaryOperator.operatorKind.IsConditional()) {
+            GetSymbolsAndResultKind(
+                binaryOperator,
+                binaryOperator.method,
+                [binaryOperator.method],
+                out symbols,
+                out resultKind
+            );
         } else {
-            Debug.Assert((object)binaryOperator.Method == null && binaryOperator.OriginalUserDefinedOperatorsOpt.IsDefaultOrEmpty);
+            Debug.Assert(binaryOperator.method is null);
 
-            if (!isDynamic &&
-                (op == BinaryOperatorKind.Equal || op == BinaryOperatorKind.NotEqual) &&
-                ((binaryOperator.Left.IsLiteralNull() && binaryOperator.Right.Type.IsNullableType()) ||
-                 (binaryOperator.Right.IsLiteralNull() && binaryOperator.Left.Type.IsNullableType())) &&
-                binaryOperator.Type.SpecialType == SpecialType.System_Boolean) {
-                // Comparison of a nullable type with null, return corresponding operator for Object.
-                var objectType = binaryOperator.Type.ContainingAssembly.GetSpecialType(SpecialType.System_Object);
+            if ((op == BinaryOperatorKind.Equal || op == BinaryOperatorKind.NotEqual) &&
+                ((binaryOperator.left.IsLiteralNull() && binaryOperator.right.type.IsNullableType()) ||
+                 (binaryOperator.right.IsLiteralNull() && binaryOperator.left.type.IsNullableType())) &&
+                binaryOperator.type.specialType == SpecialType.Bool) {
+                var objectType = binaryOperator.type.containingAssembly.GetSpecialType(SpecialType.Object);
 
-                symbols = OneOrMany.Create<Symbol>(new SynthesizedIntrinsicOperatorSymbol(objectType,
-                                                                                          OperatorFacts.BinaryOperatorNameFromOperatorKind(op, isChecked: binaryOperator.OperatorKind.IsChecked()),
-                                                                                          objectType,
-                                                                                          binaryOperator.Type));
+                symbols = OneOrMany.Create<Symbol>(
+                    new SynthesizedIntrinsicOperatorSymbol(
+                        objectType,
+                        OperatorFacts.GetBinaryOperatorNameFromKind(
+                            op
+                        // isChecked: binaryOperator.operatorKind.IsChecked()
+                        ),
+                        objectType,
+                        binaryOperator.type
+                    )
+                );
             } else {
-                symbols = OneOrMany.Create(GetIntrinsicOperatorSymbol(op, isDynamic,
-                                                                      binaryOperator.Left.Type,
-                                                                      binaryOperator.Right.Type,
-                                                                      binaryOperator.Type,
-                                                                      binaryOperator.OperatorKind.IsChecked()));
+                symbols = OneOrMany.Create(GetIntrinsicOperatorSymbol(
+                    op,
+                    binaryOperator.left.type,
+                    binaryOperator.right.type,
+                    binaryOperator.type,
+                    binaryOperator.operatorKind.IsChecked())
+                );
             }
 
-            resultKind = binaryOperator.ResultKind;
+            resultKind = binaryOperator.resultKind;
         }
     }
 
-    private static Symbol GetIntrinsicOperatorSymbol(BinaryOperatorKind op, bool isDynamic, TypeSymbol leftType, TypeSymbol rightType, TypeSymbol returnType, bool isChecked) {
-        if (!isDynamic) {
-            leftType = leftType.StrippedType();
-            rightType = rightType.StrippedType();
-            returnType = returnType.StrippedType();
+    private static Symbol GetIntrinsicOperatorSymbol(
+        BinaryOperatorKind op,
+        TypeSymbol leftType,
+        TypeSymbol rightType,
+        TypeSymbol returnType,
+        bool isChecked) {
+        leftType = leftType.StrippedType();
+        rightType = rightType.StrippedType();
+        returnType = returnType.StrippedType();
+
+        return new SynthesizedIntrinsicOperatorSymbol(
+            leftType,
+            OperatorFacts.GetBinaryOperatorNameFromKind(op/*, isChecked*/),
+            rightType,
+            returnType
+        );
+    }
+
+    private static void GetSymbolsAndResultKind(
+        BoundCompoundAssignmentOperator compoundAssignment,
+        ref LookupResultKind resultKind,
+        ref OneOrMany<Symbol> symbols) {
+        var operandType = compoundAssignment.op.kind.OperandTypes();
+        var op = compoundAssignment.op.kind.Operator();
+
+        if (operandType == 0 ||
+            operandType == BinaryOperatorKind.UserDefined ||
+            compoundAssignment.resultKind != LookupResultKind.Viable) {
+            GetSymbolsAndResultKind(
+                compoundAssignment,
+                compoundAssignment.op.method,
+                [compoundAssignment.op.method],
+                out symbols,
+                out resultKind
+            );
         } else {
-            Debug.Assert(returnType.IsDynamic());
+            Debug.Assert(compoundAssignment.op.method is null);
 
-            if ((object)leftType == null) {
-                Debug.Assert(rightType.IsDynamic());
-                leftType = rightType;
-            } else if ((object)rightType == null) {
-                Debug.Assert(leftType.IsDynamic());
-                rightType = leftType;
-            }
-        }
-        return new SynthesizedIntrinsicOperatorSymbol(leftType,
-                                                      OperatorFacts.BinaryOperatorNameFromOperatorKind(op, isChecked),
-                                                      rightType,
-                                                      returnType);
-    }
+            symbols = OneOrMany.Create(
+                GetIntrinsicOperatorSymbol(
+                    op,
+                    compoundAssignment.op.leftType,
+                    compoundAssignment.op.rightType,
+                    compoundAssignment.op.returnType,
+                    compoundAssignment.op.kind.IsChecked()
+                )
+            );
 
-    private static void GetSymbolsAndResultKind(BoundCompoundAssignmentOperator compoundAssignment, out bool isDynamic, ref LookupResultKind resultKind, ref OneOrMany<Symbol> symbols) {
-        BinaryOperatorKind operandType = compoundAssignment.Operator.Kind.OperandTypes();
-        BinaryOperatorKind op = compoundAssignment.Operator.Kind.Operator();
-        isDynamic = compoundAssignment.Operator.Kind.IsDynamic();
-
-        if (operandType == 0 || operandType == BinaryOperatorKind.UserDefined || compoundAssignment.ResultKind != LookupResultKind.Viable) {
-            if (!isDynamic) {
-                GetSymbolsAndResultKind(compoundAssignment, compoundAssignment.Operator.Method, compoundAssignment.OriginalUserDefinedOperatorsOpt, out symbols, out resultKind);
-            }
-        } else {
-            Debug.Assert((object)compoundAssignment.Operator.Method == null && compoundAssignment.OriginalUserDefinedOperatorsOpt.IsDefaultOrEmpty);
-
-            symbols = OneOrMany.Create(GetIntrinsicOperatorSymbol(op, isDynamic,
-                                                                  compoundAssignment.Operator.LeftType,
-                                                                  compoundAssignment.Operator.RightType,
-                                                                  compoundAssignment.Operator.ReturnType,
-                                                                  compoundAssignment.Operator.Kind.IsChecked()));
-            resultKind = compoundAssignment.ResultKind;
+            resultKind = compoundAssignment.resultKind;
         }
     }
 
-    private static void GetSymbolsAndResultKind(BoundExpression node, Symbol symbolOpt, ImmutableArray<MethodSymbol> originalCandidates, out OneOrMany<Symbol> symbols, out LookupResultKind resultKind) {
-        if (!ReferenceEquals(symbolOpt, null)) {
+    private static void GetSymbolsAndResultKind(
+        BoundExpression node,
+        Symbol symbolOpt,
+        ImmutableArray<MethodSymbol> originalCandidates,
+        out OneOrMany<Symbol> symbols,
+        out LookupResultKind resultKind) {
+        if (symbolOpt is not null) {
             symbols = OneOrMany.Create(symbolOpt);
-            resultKind = node.ResultKind;
+            resultKind = node.resultKind;
         } else if (!originalCandidates.IsDefault) {
             symbols = StaticCast<Symbol>.From(OneOrMany.Create(originalCandidates));
-            resultKind = node.ResultKind;
+            resultKind = node.resultKind;
         } else {
             symbols = OneOrMany<Symbol>.Empty;
             resultKind = LookupResultKind.Empty;
         }
     }
 
-    // In cases where we are binding C in "[C(...)]", the bound nodes return the symbol for the type. However, we've
-    // decided that we want this case to return the constructor of the type instead. This affects attributes.
-    // This method checks for this situation and adjusts the syntax and method or property group.
     private void AdjustSymbolsForObjectCreation(
         BoundExpression boundNode,
         BoundNode boundNodeForSyntacticParent,
@@ -2120,37 +2031,38 @@ internal abstract class BelteSemanticModel : SemanticModel {
         NamedTypeSymbol typeSymbol = null;
         MethodSymbol constructor = null;
 
-        // Check if boundNode.Syntax is the type-name child of an Attribute.
-        SyntaxNode parentSyntax = boundNodeForSyntacticParent.Syntax;
-        if (parentSyntax != null &&
-            parentSyntax == boundNode.Syntax.Parent &&
-            parentSyntax.kind == SyntaxKind.Attribute && ((AttributeSyntax)parentSyntax).Name == boundNode.Syntax) {
+        var parentSyntax = boundNodeForSyntacticParent.syntax;
+
+        if (parentSyntax is not null &&
+            parentSyntax == boundNode.syntax.parent &&
+            parentSyntax.kind == SyntaxKind.Attribute && ((AttributeSyntax)parentSyntax).name == boundNode.syntax) {
             var unwrappedSymbols = UnwrapAliases(symbols);
 
-            switch (boundNodeForSyntacticParent.Kind) {
+            switch (boundNodeForSyntacticParent.kind) {
                 case BoundKind.Attribute:
-                    BoundAttribute boundAttribute = (BoundAttribute)boundNodeForSyntacticParent;
+                    var boundAttribute = (BoundAttribute)boundNodeForSyntacticParent;
 
-                    if (unwrappedSymbols.Count == 1 && unwrappedSymbols[0].Kind == SymbolKind.NamedType) {
+                    if (unwrappedSymbols.Count == 1 && unwrappedSymbols[0].kind == SymbolKind.NamedType) {
                         Debug.Assert(resultKind != LookupResultKind.Viable ||
-                            TypeSymbol.Equals((TypeSymbol)unwrappedSymbols[0], boundAttribute.Type.GetNonErrorGuess(), TypeCompareKind.ConsiderEverything2));
+                            TypeSymbol.Equals((TypeSymbol)unwrappedSymbols[0], boundAttribute.type.GetNonErrorGuess(), TypeCompareKind.ConsiderEverything));
 
                         typeSymbol = (NamedTypeSymbol)unwrappedSymbols[0];
-                        constructor = boundAttribute.Constructor;
-                        resultKind = resultKind.WorseResultKind(boundAttribute.ResultKind);
+                        constructor = boundAttribute.constructor;
+                        resultKind = resultKind.WorseResultKind(boundAttribute.resultKind);
                     }
-                    break;
 
-                case BoundKind.BadExpression:
-                    BoundBadExpression boundBadExpression = (BoundBadExpression)boundNodeForSyntacticParent;
+                    break;
+                case BoundKind.ErrorExpression:
+                    var boundBadExpression = (BoundErrorExpression)boundNodeForSyntacticParent;
+
                     if (unwrappedSymbols.Count == 1) {
-                        resultKind = resultKind.WorseResultKind(boundBadExpression.ResultKind);
+                        resultKind = resultKind.WorseResultKind(boundBadExpression.resultKind);
                         typeSymbol = unwrappedSymbols[0] as NamedTypeSymbol;
                     }
-                    break;
 
+                    break;
                 default:
-                    throw ExceptionUtilities.UnexpectedValue(boundNodeForSyntacticParent.Kind);
+                    throw ExceptionUtilities.UnexpectedValue(boundNodeForSyntacticParent.kind);
             }
 
             AdjustSymbolsForObjectCreation(boundNode, typeSymbol, constructor, binderOpt, ref resultKind, ref symbols, ref memberGroup);
@@ -2165,37 +2077,34 @@ internal abstract class BelteSemanticModel : SemanticModel {
         ref LookupResultKind resultKind,
         ref OneOrMany<Symbol> symbols,
         ref ImmutableArray<Symbol> memberGroup) {
-        Debug.Assert(lowestBoundNode != null);
-        Debug.Assert(binderOpt != null || IsInTree(lowestBoundNode.Syntax));
+        Debug.Assert(lowestBoundNode is not null);
+        Debug.Assert(binderOpt is not null || IsInTree(lowestBoundNode.syntax));
 
-        if ((object)typeSymbolOpt != null) {
-            Debug.Assert(lowestBoundNode.Syntax != null);
+        if (typeSymbolOpt is not null) {
+            Debug.Assert(lowestBoundNode.syntax is not null);
 
-            // Filter typeSymbol's instance constructors by accessibility.
-            // If all the instance constructors are inaccessible, we retain
-            // all of them for correct semantic info.
-            Binder binder = binderOpt ?? GetEnclosingBinder(GetAdjustedNodePosition(lowestBoundNode.Syntax));
+            var binder = binderOpt ?? GetEnclosingBinder(GetAdjustedNodePosition(lowestBoundNode.syntax));
             ImmutableArray<MethodSymbol> candidateConstructors;
 
-            if (binder != null) {
-                var instanceConstructors = typeSymbolOpt.IsInterfaceType() && (object)typeSymbolOpt.ComImportCoClass != null ?
-                    typeSymbolOpt.ComImportCoClass.InstanceConstructors :
-                    typeSymbolOpt.InstanceConstructors;
+            if (binder is not null) {
+                var instanceConstructors = typeSymbolOpt.instanceConstructors;
 
-                var discardedUseSiteInfo = CompoundUseSiteInfo<AssemblySymbol>.Discarded;
-                candidateConstructors = binder.FilterInaccessibleConstructors(instanceConstructors, allowProtectedConstructorsOfBaseType: false, useSiteInfo: ref discardedUseSiteInfo);
+                candidateConstructors = binder.FilterInaccessibleConstructors(
+                    instanceConstructors,
+                    allowProtectedConstructorsOfBaseType: false
+                );
 
-                if ((object)constructorOpt == null ? !candidateConstructors.Any() : !candidateConstructors.Contains(constructorOpt)) {
-                    // All instance constructors are inaccessible or if the specified constructor
-                    // isn't a candidate, then we retain all of them for correct semantic info.
+                if (constructorOpt is null
+                        ? !candidateConstructors.Any()
+                        : !candidateConstructors.Contains(constructorOpt)) {
                     Debug.Assert(resultKind != LookupResultKind.Viable);
                     candidateConstructors = instanceConstructors;
                 }
             } else {
-                candidateConstructors = ImmutableArray<MethodSymbol>.Empty;
+                candidateConstructors = [];
             }
 
-            if ((object)constructorOpt != null) {
+            if (constructorOpt is not null) {
                 Debug.Assert(candidateConstructors.Contains(constructorOpt));
                 symbols = OneOrMany.Create<Symbol>(constructorOpt);
             } else if (candidateConstructors.Length > 0) {
@@ -2214,409 +2123,293 @@ internal abstract class BelteSemanticModel : SemanticModel {
 
         var hiddenSymbols = new HashSet<Symbol>();
 
-        foreach (MethodSymbol method in methods) {
-            OverriddenOrHiddenMembersResult overriddenOrHiddenMembers = method.OverriddenOrHiddenMembers;
+        foreach (var method in methods) {
+            var overriddenOrHiddenMembers = method.overriddenOrHiddenMembers;
 
-            foreach (Symbol overridden in overriddenOrHiddenMembers.OverriddenMembers)
+            foreach (var overridden in overriddenOrHiddenMembers.overriddenMembers)
                 hiddenSymbols.Add(overridden);
 
-            foreach (Symbol hidden in overriddenOrHiddenMembers.HiddenMembers)
+            foreach (var hidden in overriddenOrHiddenMembers.hiddenMembers)
                 hiddenSymbols.Add(hidden);
         }
 
         return methods.WhereAsArray((m, hiddenSymbols) => !hiddenSymbols.Contains(m), hiddenSymbols);
     }
 
-    // Get the symbols and possible method group associated with a method group bound node, as
-    // they should be exposed through GetSemanticInfo.
-    // NB: It is not safe to pass a null binderOpt during speculative binding.
-    //
-    // If the parent node of the method group syntax node provides information (such as arguments)
-    // that allows us to return more specific symbols (a specific overload or applicable candidates)
-    // we return these. The complete set of symbols of the method group is then returned in methodGroup parameter.
     private OneOrMany<Symbol> GetMethodGroupSemanticSymbols(
         BoundMethodGroup boundNode,
         BoundNode boundNodeForSyntacticParent,
         Binder binderOpt,
         out LookupResultKind resultKind,
-        out bool isDynamic,
         out ImmutableArray<Symbol> methodGroup) {
-        Debug.Assert(binderOpt != null || IsInTree(boundNode.Syntax));
+        Debug.Assert(binderOpt is not null || IsInTree(boundNode.syntax));
 
-        OneOrMany<Symbol> symbols = OneOrMany<Symbol>.Empty;
+        var symbols = OneOrMany<Symbol>.Empty;
 
-        resultKind = boundNode.ResultKind;
-        if (resultKind == LookupResultKind.Empty) {
+        resultKind = boundNode.resultKind;
+
+        if (resultKind == LookupResultKind.Empty)
             resultKind = LookupResultKind.Viable;
-        }
 
-        isDynamic = false;
-
-        // The method group needs filtering.
-        Binder binder = binderOpt ?? GetEnclosingBinder(GetAdjustedNodePosition(boundNode.Syntax));
+        var binder = binderOpt ?? GetEnclosingBinder(GetAdjustedNodePosition(boundNode.syntax));
         methodGroup = GetReducedAndFilteredMethodGroupSymbols(binder, boundNode).Cast<MethodSymbol, Symbol>();
 
-        // We want to get the actual node chosen by overload resolution, if possible.
-        if (boundNodeForSyntacticParent != null) {
-            switch (boundNodeForSyntacticParent.Kind) {
-                case BoundKind.Call:
-                    // If we are looking for info on M in M(args), we want the symbol that overload resolution
-                    // chose for M.
-                    var call = (BoundCall)boundNodeForSyntacticParent;
-                    InvocationExpressionSyntax invocation = call.Syntax as InvocationExpressionSyntax;
-                    if (invocation != null && invocation.Expression.SkipParens() == ((ExpressionSyntax)boundNode.Syntax).SkipParens() && (object)call.Method != null) {
-                        if (call.OriginalMethodsOpt.IsDefault) {
-                            // Overload resolution succeeded.
-                            symbols = CreateReducedExtensionMethodIfPossible(call);
-                            resultKind = LookupResultKind.Viable;
-                        } else {
-                            resultKind = call.ResultKind.WorseResultKind(LookupResultKind.OverloadResolutionFailure);
-                            symbols = StaticCast<Symbol>.From(CreateReducedExtensionMethodsFromOriginalsIfNecessary(call, Compilation));
-                        }
+        if (boundNodeForSyntacticParent is not null) {
+            switch (boundNodeForSyntacticParent.kind) {
+                case BoundKind.CallExpression:
+                    var call = (BoundCallExpression)boundNodeForSyntacticParent;
+
+                    if (call.syntax is CallExpressionSyntax invocation &&
+                        invocation.expression.SkipParens() == ((ExpressionSyntax)boundNode.syntax).SkipParens() &&
+                        call.method is not null) {
+                        symbols = CreateReducedExtensionMethodIfPossible(call);
+                        resultKind = LookupResultKind.Viable;
                     }
+
                     break;
+                case BoundKind.CastExpression:
+                    var conversion = (BoundCastExpression)boundNodeForSyntacticParent;
 
-                case BoundKind.DelegateCreationExpression:
-                    // If we are looking for info on "M" in "new Action(M)"
-                    // we want to get the symbol that overload resolution chose for M, not the whole method group M.
-                    var delegateCreation = (BoundDelegateCreationExpression)boundNodeForSyntacticParent;
-                    if (delegateCreation.Argument == boundNode && (object)delegateCreation.MethodOpt != null) {
-                        symbols = CreateReducedExtensionMethodIfPossible(delegateCreation, boundNode.ReceiverOpt);
-                    }
-                    break;
+                    var method = conversion.conversion.method;
 
-                case BoundKind.Conversion:
-                    // If we are looking for info on "M" in "(Action)M"
-                    // we want to get the symbol that overload resolution chose for M, not the whole method group M.
-                    var conversion = (BoundConversion)boundNodeForSyntacticParent;
-
-                    var method = conversion.SymbolOpt;
-                    if ((object)method != null) {
-                        Debug.Assert(conversion.ConversionKind == ConversionKind.MethodGroup);
-
-                        if (conversion.IsExtensionMethod) {
-                            method = ReducedExtensionMethodSymbol.Create(method);
-                        }
-
+                    if (method is not null) {
+                        Debug.Assert(conversion.conversion.kind == ConversionKind.MethodGroup);
                         symbols = OneOrMany.Create((Symbol)method);
-                        resultKind = conversion.ResultKind;
+                        resultKind = conversion.resultKind;
                     } else {
                         goto default;
                     }
 
                     break;
+                case BoundKind.ErrorExpression:
+                    var myMethodGroup = methodGroup;
 
-                case BoundKind.DynamicInvocation:
-                    var dynamicInvocation = (BoundDynamicInvocation)boundNodeForSyntacticParent;
-                    symbols = OneOrMany.Create(dynamicInvocation.ApplicableMethods.Cast<MethodSymbol, Symbol>());
-                    isDynamic = true;
+                    symbols = OneOrMany.Create(
+                        ((BoundErrorExpression)boundNodeForSyntacticParent).symbols
+                            .WhereAsArray((sym, myMethodGroup) => myMethodGroup.Contains(sym), myMethodGroup)
+                    );
+
+                    if (symbols.Any())
+                        resultKind = ((BoundErrorExpression)boundNodeForSyntacticParent).resultKind;
+
                     break;
-
-                case BoundKind.BadExpression:
-                    // If the bad expression has symbol(s) from this method group, it better indicates any problems.
-                    ImmutableArray<Symbol> myMethodGroup = methodGroup;
-
-                    symbols = OneOrMany.Create(((BoundBadExpression)boundNodeForSyntacticParent).Symbols.WhereAsArray((sym, myMethodGroup) => myMethodGroup.Contains(sym), myMethodGroup));
-                    if (symbols.Any()) {
-                        resultKind = ((BoundBadExpression)boundNodeForSyntacticParent).ResultKind;
-                    }
-                    break;
-
-                case BoundKind.NameOfOperator:
-                    symbols = OneOrMany.Create(methodGroup);
-                    resultKind = resultKind.WorseResultKind(LookupResultKind.MemberGroup);
-                    break;
-
                 default:
                     symbols = OneOrMany.Create(methodGroup);
-                    if (symbols.Count > 0) {
+
+                    if (symbols.Count > 0)
                         resultKind = resultKind.WorseResultKind(LookupResultKind.OverloadResolutionFailure);
-                    }
+
                     break;
             }
-        } else if (methodGroup.Length == 1 && !boundNode.HasAnyErrors) {
-            // During speculative binding, there won't be a parent bound node. The parent bound
-            // node may also be absent if the syntactic parent has errors or if one is simply
-            // not specified (see SemanticModel.GetSymbolInfoForNode). However, if there's exactly
-            // one candidate, then we should probably succeed.
-
+        } else if (methodGroup.Length == 1 && !boundNode.hasAnyErrors) {
             symbols = OneOrMany.Create(methodGroup);
-            if (symbols.Count > 0) {
+
+            if (symbols.Count > 0)
                 resultKind = resultKind.WorseResultKind(LookupResultKind.OverloadResolutionFailure);
-            }
         }
 
         if (!symbols.Any()) {
-            // If we didn't find a better set of symbols, then assume this is a method group that didn't
-            // get resolved. Return all members of the method group, with a resultKind of OverloadResolutionFailure
-            // (unless the method group already has a worse result kind).
             symbols = OneOrMany.Create(methodGroup);
-            if (!isDynamic && resultKind > LookupResultKind.OverloadResolutionFailure) {
+
+            if (resultKind > LookupResultKind.OverloadResolutionFailure)
                 resultKind = LookupResultKind.OverloadResolutionFailure;
-            }
         }
 
         return symbols;
     }
 
-    // NB: It is not safe to pass a null binderOpt during speculative binding.
     private OneOrMany<Symbol> GetPropertyGroupSemanticSymbols(
         BoundPropertyGroup boundNode,
         BoundNode boundNodeForSyntacticParent,
         Binder binderOpt,
         out LookupResultKind resultKind,
         out ImmutableArray<Symbol> propertyGroup) {
-        Debug.Assert(binderOpt != null || IsInTree(boundNode.Syntax));
+        Debug.Assert(binderOpt != null || IsInTree(boundNode.syntax));
 
-        OneOrMany<Symbol> symbols = OneOrMany<Symbol>.Empty;
+        var symbols = OneOrMany<Symbol>.Empty;
 
-        resultKind = boundNode.ResultKind;
-        if (resultKind == LookupResultKind.Empty) {
+        resultKind = boundNode.resultKind;
+
+        if (resultKind == LookupResultKind.Empty)
             resultKind = LookupResultKind.Viable;
-        }
 
-        // The property group needs filtering.
-        propertyGroup = boundNode.Properties.Cast<PropertySymbol, Symbol>();
+        propertyGroup = boundNode.properties.Cast<PropertySymbol, Symbol>();
 
-        // We want to get the actual node chosen by overload resolution, if possible.
-        if (boundNodeForSyntacticParent != null) {
-            switch (boundNodeForSyntacticParent.Kind) {
-                case BoundKind.IndexerAccess:
-                    // If we are looking for info on P in P[args], we want the symbol that overload resolution
-                    // chose for P.
-                    var indexer = (BoundIndexerAccess)boundNodeForSyntacticParent;
-                    var elementAccess = indexer.Syntax as ElementAccessExpressionSyntax;
-                    if (elementAccess != null && elementAccess.Expression == boundNode.Syntax && (object)indexer.Indexer != null) {
-                        if (indexer.OriginalIndexersOpt.IsDefault) {
-                            // Overload resolution succeeded.
-                            symbols = OneOrMany.Create<Symbol>(indexer.Indexer);
-                            resultKind = LookupResultKind.Viable;
-                        } else {
-                            resultKind = indexer.ResultKind.WorseResultKind(LookupResultKind.OverloadResolutionFailure);
-                            symbols = StaticCast<Symbol>.From(OneOrMany.Create(indexer.OriginalIndexersOpt));
-                        }
+        if (boundNodeForSyntacticParent is not null) {
+            switch (boundNodeForSyntacticParent.kind) {
+                case BoundKind.IndexerAccessExpression:
+                    var indexer = (BoundIndexerAccessExpression)boundNodeForSyntacticParent;
+
+                    if (indexer.syntax is IndexExpressionSyntax elementAccess &&
+                        elementAccess.expression == boundNode.syntax && indexer.method is not null) {
+                        symbols = OneOrMany.Create<Symbol>(indexer.method);
+                        resultKind = LookupResultKind.Viable;
                     }
+
                     break;
+                case BoundKind.ErrorExpression:
+                    var myPropertyGroup = propertyGroup;
 
-                case BoundKind.BadExpression:
-                    // If the bad expression has symbol(s) from this property group, it better indicates any problems.
-                    ImmutableArray<Symbol> myPropertyGroup = propertyGroup;
+                    symbols = OneOrMany.Create(
+                        ((BoundErrorExpression)boundNodeForSyntacticParent).symbols
+                            .WhereAsArray((sym, myPropertyGroup) => myPropertyGroup.Contains(sym), myPropertyGroup)
+                    );
 
-                    symbols = OneOrMany.Create(((BoundBadExpression)boundNodeForSyntacticParent).Symbols.WhereAsArray((sym, myPropertyGroup) => myPropertyGroup.Contains(sym), myPropertyGroup));
-                    if (symbols.Any()) {
-                        resultKind = ((BoundBadExpression)boundNodeForSyntacticParent).ResultKind;
-                    }
+                    if (symbols.Any())
+                        resultKind = ((BoundErrorExpression)boundNodeForSyntacticParent).resultKind;
+
                     break;
             }
-        } else if (propertyGroup.Length == 1 && !boundNode.HasAnyErrors) {
-            // During speculative binding, there won't be a parent bound node. The parent bound
-            // node may also be absent if the syntactic parent has errors or if one is simply
-            // not specified (see SemanticModel.GetSymbolInfoForNode). However, if there's exactly
-            // one candidate, then we should probably succeed.
-
-            // If we're speculatively binding and there's exactly one candidate, then we should probably succeed.
+        } else if (propertyGroup.Length == 1 && !boundNode.hasAnyErrors) {
             symbols = OneOrMany.Create(propertyGroup);
         }
 
         if (!symbols.Any()) {
-            // If we didn't find a better set of symbols, then assume this is a property group that didn't
-            // get resolved. Return all members of the property group, with a resultKind of OverloadResolutionFailure
-            // (unless the property group already has a worse result kind).
             symbols = OneOrMany.Create(propertyGroup);
-            if (resultKind > LookupResultKind.OverloadResolutionFailure) {
+
+            if (resultKind > LookupResultKind.OverloadResolutionFailure)
                 resultKind = LookupResultKind.OverloadResolutionFailure;
-            }
         }
 
         return symbols;
     }
 
-    private SymbolInfo GetNamedArgumentSymbolInfo(IdentifierNameSyntax identifierNameSyntax, CancellationToken cancellationToken) {
+    private SymbolInfo GetNamedArgumentSymbolInfo(
+        IdentifierNameSyntax identifierNameSyntax,
+        CancellationToken cancellationToken) {
         Debug.Assert(SyntaxFacts.IsNamedArgumentName(identifierNameSyntax));
 
-        // Argument names do not have bound nodes associated with them, so we cannot use the usual
-        // GetSymbolInfo mechanism. Instead, we just do the following:
-        //   1. Find the containing invocation.
-        //   2. Call GetSymbolInfo on that.
-        //   3. For each method or indexer in the return semantic info, find the argument
-        //      with the given name (if any).
-        //   4. Use the ResultKind in that semantic info and any symbols to create the semantic info
-        //      for the named argument.
-        //   5. Type is always null, as is constant value.
+        var argumentName = identifierNameSyntax.identifier.valueText;
 
-        string argumentName = identifierNameSyntax.Identifier.ValueText;
         if (argumentName.Length == 0)
-            return SymbolInfo.None;    // missing name.
+            return SymbolInfo.None;
 
-        // argument could be an argument of a tuple expression
-        // var x = (Identifier: 1, AnotherIdentifier: 2);
-        var parent3 = identifierNameSyntax.Parent.Parent.Parent;
-        if (parent3.IsKind(SyntaxKind.TupleExpression)) {
-            var tupleArgument = (ArgumentSyntax)identifierNameSyntax.Parent.Parent;
+        var parent3 = identifierNameSyntax.parent.parent.parent;
+
+        if (parent3.kind == SyntaxKind.TupleExpression) {
+            var tupleArgument = (ArgumentSyntax)identifierNameSyntax.parent.parent;
             var tupleElement = GetDeclaredSymbol(tupleArgument, cancellationToken);
-            return (object)tupleElement == null ? SymbolInfo.None : new SymbolInfo(tupleElement);
+            return tupleElement is null ? SymbolInfo.None : new SymbolInfo(tupleElement);
         }
 
-        if (parent3.IsKind(SyntaxKind.PropertyPatternClause) || parent3.IsKind(SyntaxKind.PositionalPatternClause)) {
-            return GetSymbolInfoWorker(identifierNameSyntax, SymbolInfoOptions.DefaultOptions, cancellationToken);
-        }
+        var containingInvocation = parent3.parent;
+        var containingInvocationInfo = GetSymbolInfoWorker(
+            containingInvocation,
+            SymbolInfoOptions.PreferConstructorsToType | SymbolInfoOptions.ResolveAliases,
+            cancellationToken
+        );
 
-        BelteSyntaxNode containingInvocation = parent3.Parent;
-        SymbolInfo containingInvocationInfo = GetSymbolInfoWorker(containingInvocation, SymbolInfoOptions.PreferConstructorsToType | SymbolInfoOptions.ResolveAliases, cancellationToken);
-
-        if ((object)containingInvocationInfo.Symbol != null) {
-            ParameterSymbol param = FindNamedParameter(containingInvocationInfo.Symbol.GetSymbol().GetParameters(), argumentName);
-            return (object)param == null ? SymbolInfo.None : new SymbolInfo(param.GetPublicSymbol());
+        if (containingInvocationInfo.symbol is not null) {
+            var param = FindNamedParameter(((Symbol)containingInvocationInfo.symbol).GetParameters(), argumentName);
+            return param is null ? SymbolInfo.None : new SymbolInfo(param);
         } else {
             var symbols = ArrayBuilder<ISymbol>.GetInstance();
 
-            foreach (ISymbol invocationSym in containingInvocationInfo.CandidateSymbols) {
-                switch (invocationSym.Kind) {
+            foreach (var invocationSym in containingInvocationInfo.candidateSymbols) {
+                switch (invocationSym.kind) {
                     case SymbolKind.Method:
                     case SymbolKind.Property:
-                        break; // Could have parameters.
+                        break;
                     default:
-                        continue; // Definitely doesn't have parameters.
+                        continue;
                 }
-                ParameterSymbol param = FindNamedParameter(invocationSym.GetSymbol().GetParameters(), argumentName);
-                if ((object)param != null) {
-                    symbols.Add(param.GetPublicSymbol());
-                }
+
+                var param = FindNamedParameter(((Symbol)invocationSym).GetParameters(), argumentName);
+
+                if (param is not null)
+                    symbols.Add(param);
             }
 
             if (symbols.Count == 0) {
                 symbols.Free();
                 return SymbolInfo.None;
             } else {
-                return new SymbolInfo(symbols.ToImmutableAndFree(), containingInvocationInfo.CandidateReason);
+                return new SymbolInfo(symbols.ToImmutableAndFree(), containingInvocationInfo.candidateReason);
             }
         }
     }
 
     private static ParameterSymbol FindNamedParameter(ImmutableArray<ParameterSymbol> parameters, string argumentName) {
-        foreach (ParameterSymbol param in parameters) {
-            if (param.Name == argumentName)
+        foreach (var param in parameters) {
+            if (param.name == argumentName)
                 return param;
         }
 
         return null;
     }
 
-    internal static ImmutableArray<MethodSymbol> GetReducedAndFilteredMethodGroupSymbols(Binder binder, BoundMethodGroup node) {
+    internal static ImmutableArray<MethodSymbol> GetReducedAndFilteredMethodGroupSymbols(
+        Binder binder,
+        BoundMethodGroup node) {
         var methods = ArrayBuilder<MethodSymbol>.GetInstance();
         var filteredMethods = ArrayBuilder<MethodSymbol>.GetInstance();
         var resultKind = LookupResultKind.Empty;
-        var typeArguments = node.TypeArgumentsOpt;
+        var templateArguments = node.templateArguments;
 
-        // Non-extension methods.
-        if (node.Methods.Any()) {
-            // This is the only place we care about overridden/hidden methods.  If there aren't methods
-            // in the method group, there's only one fallback candidate and extension methods never override
-            // or hide instance methods or other extension methods.
-            ImmutableArray<MethodSymbol> nonHiddenMethods = FilterOverriddenOrHiddenMethods(node.Methods);
-            Debug.Assert(nonHiddenMethods.Any()); // Something must be hiding, so can't all be hidden.
+        if (node.methods.Any()) {
+            var nonHiddenMethods = FilterOverriddenOrHiddenMethods(node.methods);
+            Debug.Assert(nonHiddenMethods.Any());
 
             foreach (var method in nonHiddenMethods) {
                 MergeReducedAndFilteredMethodGroupSymbol(
                     methods,
                     filteredMethods,
-                    new SingleLookupResult(node.ResultKind, method, node.LookupError),
-                    typeArguments,
+                    new SingleLookupResult(node.resultKind, method, node.lookupError),
+                    templateArguments,
                     null,
                     ref resultKind,
-                    binder.Compilation);
+                    binder.compilation
+                );
             }
         } else {
-            var otherSymbol = node.LookupSymbolOpt;
-            if (((object)otherSymbol != null) && (otherSymbol.Kind == SymbolKind.Method)) {
+            var otherSymbol = node.lookupSymbol;
+
+            if ((otherSymbol is not null) && (otherSymbol.kind == SymbolKind.Method)) {
                 MergeReducedAndFilteredMethodGroupSymbol(
                     methods,
                     filteredMethods,
-                    new SingleLookupResult(node.ResultKind, otherSymbol, node.LookupError),
-                    typeArguments,
+                    new SingleLookupResult(node.resultKind, otherSymbol, node.lookupError),
+                    templateArguments,
                     null,
                     ref resultKind,
-                    binder.Compilation);
+                    binder.compilation
+                );
             }
         }
 
-        var receiver = node.ReceiverOpt;
-        var name = node.Name;
-
-        // Extension methods, all scopes.
-        if (node.SearchExtensionMethods) {
-            Debug.Assert(receiver != null);
-            int arity;
-            LookupOptions options;
-            if (typeArguments.IsDefault) {
-                arity = 0;
-                options = LookupOptions.AllMethodsOnArityZero;
-            } else {
-                arity = typeArguments.Length;
-                options = LookupOptions.Default;
-            }
-
-            binder = binder.WithAdditionalFlags(BinderFlags.SemanticModel);
-            foreach (var scope in new ExtensionMethodScopes(binder)) {
-                var extensionMethods = ArrayBuilder<MethodSymbol>.GetInstance();
-                var otherBinder = scope.Binder;
-                otherBinder.GetCandidateExtensionMethods(extensionMethods,
-                                                         name,
-                                                         arity,
-                                                         options,
-                                                         originalBinder: binder);
-
-                foreach (var method in extensionMethods) {
-                    var discardedUseSiteInfo = CompoundUseSiteInfo<AssemblySymbol>.Discarded;
-                    MergeReducedAndFilteredMethodGroupSymbol(
-                        methods,
-                        filteredMethods,
-                        binder.CheckViability(method, arity, options, accessThroughType: null, diagnose: false, useSiteInfo: ref discardedUseSiteInfo),
-                        typeArguments,
-                        receiver.Type,
-                        ref resultKind,
-                        binder.Compilation);
-                }
-
-                extensionMethods.Free();
-            }
-        }
+        var receiver = node.receiver;
+        var name = node.name;
 
         methods.Free();
         return filteredMethods.ToImmutableAndFree();
     }
 
-    // Reduce extension methods to their reduced form, and remove:
-    //   a) Extension methods are aren't applicable to receiverType
-    //   including constraint checking.
-    //   b) Duplicate methods
-    //   c) Methods that are hidden or overridden by another method in the group.
     private static bool AddReducedAndFilteredMethodGroupSymbol(
         ArrayBuilder<MethodSymbol> methods,
         ArrayBuilder<MethodSymbol> filteredMethods,
         MethodSymbol method,
-        ImmutableArray<TypeWithAnnotations> typeArguments,
+        ImmutableArray<TypeOrConstant> templateArguments,
         TypeSymbol receiverType,
-        CSharpCompilation compilation) {
+        Compilation compilation) {
         MethodSymbol constructedMethod;
-        if (!typeArguments.IsDefaultOrEmpty && method.Arity == typeArguments.Length) {
-            constructedMethod = method.Construct(typeArguments);
-            Debug.Assert((object)constructedMethod != null);
+        if (!templateArguments.IsDefaultOrEmpty && method.arity == templateArguments.Length) {
+            constructedMethod = method.Construct(templateArguments);
+            Debug.Assert(constructedMethod is not null);
         } else {
             constructedMethod = method;
         }
 
-        if ((object)receiverType != null) {
-            constructedMethod = constructedMethod.ReduceExtensionMethod(receiverType, compilation);
-            if ((object)constructedMethod == null) {
+        if (receiverType is not null) {
+            // TODO extension methods
+            // constructedMethod = constructedMethod.ReduceExtensionMethod(receiverType, compilation);
+
+            if (constructedMethod is null) {
                 return false;
             }
         }
 
-        // Don't add exact duplicates.
-        if (filteredMethods.Contains(constructedMethod)) {
+        if (filteredMethods.Contains(constructedMethod))
             return false;
-        }
 
         methods.Add(method);
         filteredMethods.Add(constructedMethod);
@@ -2627,17 +2420,17 @@ internal abstract class BelteSemanticModel : SemanticModel {
         ArrayBuilder<MethodSymbol> methods,
         ArrayBuilder<MethodSymbol> filteredMethods,
         SingleLookupResult singleResult,
-        ImmutableArray<TypeWithAnnotations> typeArguments,
+        ImmutableArray<TypeOrConstant> templateArguments,
         TypeSymbol receiverType,
         ref LookupResultKind resultKind,
-        CSharpCompilation compilation) {
-        if (singleResult.Symbol is null) {
+        Compilation compilation) {
+        if (singleResult.symbol is null)
             return;
-        }
 
-        Debug.Assert(singleResult.Symbol.Kind == SymbolKind.Method);
+        Debug.Assert(singleResult.symbol.kind == SymbolKind.Method);
 
-        var singleKind = singleResult.Kind;
+        var singleKind = singleResult.kind;
+
         if (resultKind > singleKind) {
             return;
         } else if (resultKind < singleKind) {
@@ -2646,104 +2439,72 @@ internal abstract class BelteSemanticModel : SemanticModel {
             resultKind = LookupResultKind.Empty;
         }
 
-        var method = (MethodSymbol)singleResult.Symbol;
-        if (AddReducedAndFilteredMethodGroupSymbol(methods, filteredMethods, method, typeArguments, receiverType, compilation)) {
+        var method = (MethodSymbol)singleResult.symbol;
+
+        if (AddReducedAndFilteredMethodGroupSymbol(
+                methods,
+                filteredMethods,
+                method,
+                templateArguments,
+                receiverType,
+                compilation)) {
             Debug.Assert(methods.Count > 0);
-            if (resultKind < singleKind) {
+
+            if (resultKind < singleKind)
                 resultKind = singleKind;
-            }
         }
 
-        Debug.Assert((methods.Count == 0) == (resultKind == LookupResultKind.Empty));
+        Debug.Assert(methods.Count == 0 == (resultKind == LookupResultKind.Empty));
         Debug.Assert(methods.Count == filteredMethods.Count);
     }
 
-    private static OneOrMany<MethodSymbol> CreateReducedExtensionMethodsFromOriginalsIfNecessary(BoundCall call, CSharpCompilation compilation) {
-        var methods = call.OriginalMethodsOpt;
-        TypeSymbol extensionThisType = null;
-        Debug.Assert(!methods.IsDefault);
+    private static OneOrMany<MethodSymbol> CreateReducedExtensionMethodsFromOriginalsIfNecessary(
+        BoundCallExpression call,
+        Compilation compilation) {
+        // TODO
+        // var methods = call.originalMethodsOpt;
+        // TypeSymbol extensionThisType = null;
+        // Debug.Assert(!methods.IsDefault);
 
-        if (call.InvokedAsExtensionMethod) {
-            // If the call was invoked as an extension method, the receiver
-            // should be non-null and all methods should be extension methods.
-            if (call.ReceiverOpt != null) {
-                extensionThisType = call.ReceiverOpt.Type;
-            } else {
-                extensionThisType = call.Arguments[0].Type;
-            }
+        // if (call.InvokedAsExtensionMethod) {
+        //     if (call.ReceiverOpt is not null) {
+        //         extensionThisType = call.ReceiverOpt.Type;
+        //     } else {
+        //         extensionThisType = call.Arguments[0].Type;
+        //     }
 
-            Debug.Assert((object)extensionThisType != null);
-        }
+        //     Debug.Assert((object)extensionThisType != null);
+        // }
 
         var methodBuilder = ArrayBuilder<MethodSymbol>.GetInstance();
         var filteredMethodBuilder = ArrayBuilder<MethodSymbol>.GetInstance();
-        foreach (var method in FilterOverriddenOrHiddenMethods(methods)) {
-            AddReducedAndFilteredMethodGroupSymbol(methodBuilder, filteredMethodBuilder, method, default(ImmutableArray<TypeWithAnnotations>), extensionThisType, compilation);
-        }
+
+        // foreach (var method in FilterOverriddenOrHiddenMethods(methods)) {
+        //     AddReducedAndFilteredMethodGroupSymbol(
+        //         methodBuilder,
+        //         filteredMethodBuilder,
+        //         method,
+        //         default,
+        //         extensionThisType,
+        //         compilation
+        //     );
+        // }
+
         methodBuilder.Free();
         return filteredMethodBuilder.ToOneOrManyAndFree();
     }
 
-    private OneOrMany<Symbol> CreateReducedExtensionMethodIfPossible(BoundCall call) {
-        var method = call.Method;
-        Debug.Assert((object)method != null);
-
-        if (call.InvokedAsExtensionMethod && method.IsExtensionMethod && method.MethodKind != MethodKind.ReducedExtension) {
-            Debug.Assert(call.Arguments.Length > 0);
-            BoundExpression receiver = call.Arguments[0];
-            MethodSymbol reduced = method.ReduceExtensionMethod(receiver.Type, Compilation);
-            // If the extension method can't be applied to the receiver of the given
-            // type, we should also return the original call method.
-            method = reduced ?? method;
-        }
+    private OneOrMany<Symbol> CreateReducedExtensionMethodIfPossible(BoundCallExpression call) {
+        var method = call.method;
+        Debug.Assert(method is not null);
         return OneOrMany.Create<Symbol>(method);
-    }
-
-    private OneOrMany<Symbol> CreateReducedExtensionMethodIfPossible(BoundDelegateCreationExpression delegateCreation, BoundExpression receiverOpt) {
-        var method = delegateCreation.MethodOpt;
-        Debug.Assert((object)method != null);
-
-        if (delegateCreation.IsExtensionMethod && method.IsExtensionMethod && (receiverOpt != null)) {
-            MethodSymbol reduced = method.ReduceExtensionMethod(receiverOpt.Type, Compilation);
-            method = reduced ?? method;
-        }
-        return OneOrMany.Create<Symbol>(method);
-    }
-
-    internal PreprocessingSymbolInfo GetPreprocessingSymbolInfo(IdentifierNameSyntax node) {
-        CheckSyntaxNode(node);
-
-        if (node.Ancestors().Any(n => SyntaxFacts.IsPreprocessorDirective(n.kind))) {
-            bool isDefined = this.syntaxTree.IsPreprocessorSymbolDefined(node.Identifier.ValueText, node.Identifier.SpanStart);
-            return new PreprocessingSymbolInfo(new Symbols.PublicModel.PreprocessingSymbol(node.Identifier.ValueText), isDefined);
-        }
-
-        return PreprocessingSymbolInfo.None;
-    }
-
-    [Flags]
-    internal enum SymbolInfoOptions {
-        PreferTypeToConstructors = 0x1,
-        PreferConstructorsToType = 0x2,
-        ResolveAliases = 0x4,
-        PreserveAliases = 0x8,
-
-        DefaultOptions = PreferConstructorsToType | ResolveAliases
     }
 
     internal ISymbol GetEnclosingSymbol(int position) {
         position = CheckAndAdjustPosition(position);
         var binder = GetEnclosingBinder(position);
-        return binder is null ? null : binder.containingMember;
+        return binder?.containingMember;
     }
-
-    private protected sealed override Compilation _compilationCore => compilation;
-
-    private protected sealed override SemanticModel _parentModelCore => parentModel;
-
-    private protected sealed override SyntaxTree _syntaxTreeCore => syntaxTree;
-
-    private protected sealed override SyntaxNode _rootCore => root;
 
     private SymbolInfo GetSymbolInfoFromNode(SyntaxNode node, CancellationToken cancellationToken) {
         switch (node) {
@@ -2753,18 +2514,8 @@ internal abstract class BelteSemanticModel : SemanticModel {
                 return GetSymbolInfo(expression, cancellationToken);
             case ConstructorInitializerSyntax initializer:
                 return GetSymbolInfo(initializer, cancellationToken);
-            case PrimaryConstructorBaseTypeSyntax initializer:
-                return GetSymbolInfo(initializer, cancellationToken);
             case AttributeSyntax attribute:
                 return GetSymbolInfo(attribute, cancellationToken);
-            case CrefSyntax cref:
-                return GetSymbolInfo(cref, cancellationToken);
-            case SelectOrGroupClauseSyntax selectOrGroupClause:
-                return GetSymbolInfo(selectOrGroupClause, cancellationToken);
-            case OrderingSyntax orderingSyntax:
-                return GetSymbolInfo(orderingSyntax, cancellationToken);
-            case PositionalPatternClauseSyntax ppcSyntax:
-                return GetSymbolInfo(ppcSyntax, cancellationToken);
         }
 
         return SymbolInfo.None;
@@ -2790,18 +2541,18 @@ internal abstract class BelteSemanticModel : SemanticModel {
             case null:
                 throw new ArgumentNullException(nameof(node));
             case ExpressionSyntax expression:
-                return this.GetMemberGroup(expression, cancellationToken);
+                return GetMemberGroup(expression, cancellationToken);
             case ConstructorInitializerSyntax initializer:
-                return this.GetMemberGroup(initializer, cancellationToken);
+                return GetMemberGroup(initializer, cancellationToken);
             case AttributeSyntax attribute:
-                return this.GetMemberGroup(attribute, cancellationToken);
+                return GetMemberGroup(attribute, cancellationToken);
         }
 
         return ImmutableArray<ISymbol>.Empty;
     }
 
     private protected sealed override ImmutableArray<ISymbol> GetMemberGroupCore(SyntaxNode node, CancellationToken cancellationToken) {
-        var methodGroup = this.GetMemberGroupFromNode(node, cancellationToken);
+        var methodGroup = GetMemberGroupFromNode(node, cancellationToken);
         return StaticCast<ISymbol>.From(methodGroup);
     }
 
@@ -2883,8 +2634,6 @@ internal abstract class BelteSemanticModel : SemanticModel {
                 return GetDeclaredSymbol((ArgumentSyntax)node, cancellationToken);
             case SyntaxKind.VariableDeclaration:
                 return GetDeclaredSymbol((VariableDeclarationSyntax)node, cancellationToken);
-            case SyntaxKind.IdentifierToken:
-                return GetDeclaredSymbol((SyntaxToken)node, cancellationToken);
             case SyntaxKind.NamespaceDeclaration:
                 return GetDeclaredSymbol((NamespaceDeclarationSyntax)node, cancellationToken);
             case SyntaxKind.FileScopedNamespaceDeclaration:
@@ -2913,7 +2662,7 @@ internal abstract class BelteSemanticModel : SemanticModel {
         cancellationToken.ThrowIfCancellationRequested();
 
         if (declaration is FieldDeclarationSyntax field)
-            return this.GetDeclaredSymbols(field, cancellationToken);
+            return GetDeclaredSymbols(field, cancellationToken);
 
         if (declaration is TypeDeclarationSyntax typeDeclaration) {
             var namedType = GetDeclaredSymbol(typeDeclaration, cancellationToken);
@@ -2921,27 +2670,28 @@ internal abstract class BelteSemanticModel : SemanticModel {
         }
 
         var symbol = GetDeclaredSymbolCore(declaration, cancellationToken);
+
         return symbol is not null
             ? ImmutableArray.Create(symbol)
-            : ImmutableArray<ISymbol>.Empty;
+            : [];
     }
 
     internal override void ComputeDeclarationsInSpan(
         TextSpan span,
         bool getSymbol,
-        ArrayBuilder<DeclarationInfo> builder,
+        ArrayBuilder2<DeclarationInfo> builder,
         CancellationToken cancellationToken) {
-        CSharpDeclarationComputer.ComputeDeclarationsInSpan(this, span, getSymbol, builder, cancellationToken);
+        BelteDeclarationComputer.ComputeDeclarationsInSpan(this, span, getSymbol, builder, cancellationToken);
     }
 
     internal override void ComputeDeclarationsInNode(
         SyntaxNode node,
         ISymbol associatedSymbol,
         bool getSymbol,
-        ArrayBuilder<DeclarationInfo> builder,
+        ArrayBuilder2<DeclarationInfo> builder,
         CancellationToken cancellationToken,
         int? levelsToCompute = null) {
-        CSharpDeclarationComputer.ComputeDeclarationsInNode(
+        BelteDeclarationComputer.ComputeDeclarationsInNode(
             this,
             associatedSymbol,
             node,
@@ -2961,9 +2711,9 @@ internal abstract class BelteSemanticModel : SemanticModel {
     protected internal override SyntaxNode GetTopmostNodeForDiagnosticAnalysis(
         ISymbol symbol,
         SyntaxNode declaringSyntax) {
-        switch (symbol.Kind) {
+        switch (symbol.kind) {
             case SymbolKind.Field:
-                var fieldDecl = declaringSyntax.FirstAncestorOrSelf<BaseFieldDeclarationSyntax>();
+                var fieldDecl = declaringSyntax.FirstAncestorOrSelf<FieldDeclarationSyntax>();
 
                 if (fieldDecl is not null)
                     return fieldDecl;
@@ -2981,7 +2731,7 @@ internal abstract class BelteSemanticModel : SemanticModel {
         bool includeReducedExtensionMethods) {
         return LookupSymbols(
             position,
-            container.EnsureCSharpSymbolOrNull(nameof(container)),
+            container as NamespaceOrTypeSymbol,
             name,
             includeReducedExtensionMethods
         );
@@ -2995,14 +2745,14 @@ internal abstract class BelteSemanticModel : SemanticModel {
         int position,
         INamespaceOrTypeSymbol container,
         string name) {
-        return LookupStaticMembers(position, container.EnsureCSharpSymbolOrNull(nameof(container)), name);
+        return LookupStaticMembers(position, container as NamespaceOrTypeSymbol, name);
     }
 
     private protected sealed override ImmutableArray<ISymbol> LookupNamespacesAndTypesCore(
         int position,
         INamespaceOrTypeSymbol container,
         string name) {
-        return LookupNamespacesAndTypes(position, container.EnsureCSharpSymbolOrNull(nameof(container)), name);
+        return LookupNamespacesAndTypes(position, container as NamespaceOrTypeSymbol, name);
     }
 
     private protected sealed override ImmutableArray<ISymbol> LookupLabelsCore(int position, string name) {
@@ -3012,8 +2762,7 @@ internal abstract class BelteSemanticModel : SemanticModel {
     private protected sealed override Optional<object> GetConstantValueCore(
         SyntaxNode node,
         CancellationToken cancellationToken) {
-        if (node is null)
-            throw new ArgumentNullException(nameof(node));
+        ArgumentNullException.ThrowIfNull(node);
 
         return node is ExpressionSyntax expression
             ? GetConstantValue(expression, cancellationToken)
@@ -3023,11 +2772,10 @@ internal abstract class BelteSemanticModel : SemanticModel {
     private protected sealed override ISymbol GetEnclosingSymbolCore(
         int position,
         CancellationToken cancellationToken) {
-        return this.GetEnclosingSymbol(position);
+        return GetEnclosingSymbol(position);
     }
 
     private protected sealed override bool IsAccessibleCore(int position, ISymbol symbol) {
-        return this.IsAccessible(position, symbol.EnsureCSharpSymbolOrNull(nameof(symbol)));
+        return IsAccessible(position, symbol as Symbol);
     }
-    */
 }

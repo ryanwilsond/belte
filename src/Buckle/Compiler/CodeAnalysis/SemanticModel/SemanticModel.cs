@@ -7,12 +7,10 @@ using Buckle.CodeAnalysis.Text;
 using Buckle.Diagnostics;
 using Buckle.Utilities;
 using Diagnostics;
-using Microsoft.CodeAnalysis.PooledObjects;
 
 namespace Buckle.CodeAnalysis;
 
 public abstract class SemanticModel {
-    /*
     public Compilation compilation => _compilationCore;
 
     private protected abstract Compilation _compilationCore { get; }
@@ -20,6 +18,20 @@ public abstract class SemanticModel {
     public SyntaxTree syntaxTree => _syntaxTreeCore;
 
     private protected abstract SyntaxTree _syntaxTreeCore { get; }
+
+    internal SyntaxNode root => _rootCore;
+
+    private protected abstract SyntaxNode _rootCore { get; }
+
+    public abstract bool isSpeculativeSemanticModel { get; }
+
+    public abstract int originalPositionForSpeculation { get; }
+
+    public SemanticModel parentModel => _parentModelCore;
+
+    private protected abstract SemanticModel _parentModelCore { get; }
+
+    internal abstract SemanticModel containingPublicModelOrSelf { get; }
 
     public IOperation? GetOperation(SyntaxNode node, CancellationToken cancellationToken = default) {
         return GetOperationCore(node, cancellationToken);
@@ -69,16 +81,6 @@ public abstract class SemanticModel {
     private protected abstract IAliasSymbol GetAliasInfoCore(
         SyntaxNode nameSyntax,
         CancellationToken cancellationToken = default);
-
-    public abstract bool isSpeculativeSemanticModel { get; }
-
-    public abstract int originalPositionForSpeculation { get; }
-
-    public SemanticModel parentModel => _parentModelCore;
-
-    private protected abstract SemanticModel _parentModelCore { get; }
-
-    internal abstract SemanticModel containingPublicModelOrSelf { get; }
 
     internal IAliasSymbol GetSpeculativeAliasInfo(
         int position,
@@ -217,14 +219,14 @@ public abstract class SemanticModel {
     internal abstract void ComputeDeclarationsInSpan(
         TextSpan span,
         bool getSymbol,
-        ArrayBuilder<DeclarationInfo> builder,
+        ArrayBuilder2<DeclarationInfo> builder,
         CancellationToken cancellationToken);
 
     internal abstract void ComputeDeclarationsInNode(
         SyntaxNode node,
         ISymbol associatedSymbol,
         bool getSymbol,
-        ArrayBuilder<DeclarationInfo> builder,
+        ArrayBuilder2<DeclarationInfo> builder,
         CancellationToken cancellationToken,
         int? levelsToCompute = null);
 
@@ -244,8 +246,14 @@ public abstract class SemanticModel {
         return declaringSyntax;
     }
 
-    internal SyntaxNode root => _rootCore;
+    internal ISymbol GetDeclaredSymbol(
+        PropertyDeclarationSyntax declarationSyntax,
+        CancellationToken cancellationToken = default) {
+        var csmodel = this as BelteSemanticModel;
+        return csmodel?.GetDeclaredSymbol(declarationSyntax, cancellationToken);
+    }
 
-    private protected abstract SyntaxNode _rootCore { get; }
-    */
+    internal ISymbol GetDeclaredSymbol(SyntaxNode declaration, CancellationToken cancellationToken = default) {
+        return GetDeclaredSymbolForNode(declaration, cancellationToken);
+    }
 }

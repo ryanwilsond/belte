@@ -636,8 +636,8 @@
     <Field Name="defaultLabel" Type="LabelSymbol" Null="disallow" />
   </Node>
   <AbstractNode Name="BoundPattern" Base="BoundNode">
-    <Field Name="InputType" Type="TypeSymbol" Null="disallow"/>
-    <Field Name="NarrowedType" Type="TypeSymbol" Null="disallow"/>
+    <Field Name="inputType" Type="TypeSymbol" Null="disallow"/>
+    <Field Name="narrowedType" Type="TypeSymbol" Null="disallow"/>
   </AbstractNode>
   <Node Name="BoundConstantPattern" Base="BoundPattern">
     <Field Name="value" Type="BoundExpression"/>

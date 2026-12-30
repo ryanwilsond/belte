@@ -267,4 +267,11 @@ internal static class SyntaxNodeExtensions {
                 )
         );
     }
+
+    internal static ExpressionSyntax SkipParens(this ExpressionSyntax expression) {
+        while (expression.kind == SyntaxKind.ParenthesizedExpression)
+            expression = ((ParenthesisExpressionSyntax)expression).expression;
+
+        return expression;
+    }
 }

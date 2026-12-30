@@ -6,7 +6,7 @@ using Buckle.Utilities;
 
 namespace Buckle.CodeAnalysis.Symbols;
 
-internal abstract class TemplateParameterSymbol : TypeSymbol {
+internal abstract class TemplateParameterSymbol : TypeSymbol, ITemplateParameterSymbol {
     public sealed override SymbolKind kind => SymbolKind.TemplateParameter;
 
     public sealed override TypeKind typeKind => TypeKind.TemplateParameter;
@@ -292,4 +292,14 @@ internal abstract class TemplateParameterSymbol : TypeSymbol {
     public override int GetHashCode() {
         return Hash.Combine(containingSymbol, ordinal);
     }
+
+    IMethodSymbol ITemplateParameterSymbol.declaringMethod => declaringMethod;
+
+    INamedTypeSymbol ITemplateParameterSymbol.declaringType => containingType;
+
+    int ITemplateParameterSymbol.ordinal => ordinal;
+
+    TemplateParameterKind ITemplateParameterSymbol.templateParameterKind => templateParameterKind;
+
+    ITypeSymbol ITemplateParameterSymbol.underlyingType => underlyingType.type;
 }

@@ -115,4 +115,6 @@ internal abstract class NamespaceSymbol : NamespaceOrTypeSymbol, INamespaceSymbo
         TArgument argument) {
         return visitor.VisitNamespace(this, argument);
     }
+
+    ImmutableArray<INamespaceSymbol> INamespaceSymbol.constituentNamespaces => StaticCast<INamespaceSymbol>.From(constituentNamespaces);
 }

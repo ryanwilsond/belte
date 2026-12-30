@@ -1221,4 +1221,6 @@ internal abstract class Symbol : ISymbol {
     Compilation ISymbol.declaringCompilation => declaringCompilation;
 
     bool ISymbol.canBeReferencedByName => canBeReferencedByName;
+
+    IAssemblySymbol ISymbol.containingAssembly => containingAssembly;
 }

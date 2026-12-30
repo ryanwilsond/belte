@@ -10,6 +10,7 @@ Options:
   build                       Search for build script instead of using normal options.
   run                         Build then run.
   --clearcache                Delete all build script caches.
+  --cacheinfo                 Display build script cache info.
 
   -r|--repl                   Invoke the Repl.
   --clearsubmissions          Delete all Repl submissions (does not evaluate submissions on startup).

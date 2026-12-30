@@ -55,6 +55,10 @@ Arguments can be passed with the [*--*](#---arg) option.
 Build scripts are cached to reduce compilation overhead. The cache will automatically manage its size, but it can be
 completely deleted with this option (it will regenerate as needed).
 
+### *--cacheinfo*
+
+Displays info about the build script cache such as number of entries and the total cache size.
+
 ### *-i* (Default)
 
 Instead of producing an executable, the program is run immediately after being compiled. This is the default behavior

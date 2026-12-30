@@ -37,5 +37,7 @@ internal enum BinderFlags : uint {
     NoAllocContext = 1 << 21,
     NoThrowContext = 1 << 22,
 
+    SemanticModel = 1 << 24,
+
     AllClearedAtExecutableCodeBoundary = InCatchBlock | InFinallyBlock | InTryBlockOfTryCatch | InNestedFinallyBlock,
 }

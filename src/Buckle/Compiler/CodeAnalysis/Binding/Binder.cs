@@ -654,6 +654,24 @@ internal partial class Binder {
 
     #region Symbols
 
+    internal BoundExpression BindNamespaceOrTypeOrExpression(ExpressionSyntax node, BelteDiagnosticQueue diagnostics) {
+        if (SyntaxFacts.IsName(node.kind)) {
+            if (SyntaxFacts.IsNamespaceAliasQualifier(node))
+                return BindNamespaceAlias((IdentifierNameSyntax)node, diagnostics);
+            else if (SyntaxFacts.IsInNamespaceOrTypeContext(node))
+                return BindNamespaceOrType(node, diagnostics);
+        } else if (SyntaxFacts.IsGuaranteedType(node.kind)) {
+            return BindNamespaceOrType(node, diagnostics);
+        }
+
+        return BindExpressionInternal(node, diagnostics, SyntaxFacts.IsCalled(node), SyntaxFacts.IsIndexed(node));
+    }
+
+    internal BoundExpression BindNamespaceAlias(IdentifierNameSyntax node, BelteDiagnosticQueue diagnostics) {
+        var symbol = BindNamespaceAliasSymbol(node, diagnostics);
+        return CreateBoundNamespaceOrTypeExpression(node, symbol);
+    }
+
     internal BoundExpression BindNamespaceOrType(ExpressionSyntax node, BelteDiagnosticQueue diagnostics) {
         var symbol = BindNamespaceOrTypeOrAliasSymbol(node, diagnostics, null);
         return CreateBoundNamespaceOrTypeExpression(node, symbol.symbol);

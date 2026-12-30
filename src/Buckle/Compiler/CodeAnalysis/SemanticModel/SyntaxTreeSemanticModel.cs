@@ -1,3 +1,4 @@
+/*
 using System;
 using System.Collections.Immutable;
 using System.Threading;
@@ -10,7 +11,6 @@ using Buckle.Diagnostics;
 namespace Buckle.CodeAnalysis;
 
 internal partial class SyntaxTreeSemanticModel : PublicSemanticModel {
-    /*
     private static readonly Func<BelteSyntaxNode, bool> IsMemberDeclarationFunction = IsMemberDeclaration;
 
     private readonly Compilation _compilation;
@@ -2152,5 +2152,5 @@ internal partial class SyntaxTreeSemanticModel : PublicSemanticModel {
 
         return false;
     }
-    */
 }
+*/

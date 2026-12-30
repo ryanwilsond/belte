@@ -44,4 +44,6 @@ internal sealed class PreprocessingSymbol : IPreprocessingSymbol {
 
     // TODO This could be more complicated
     bool ISymbol.canBeReferencedByName => true;
+
+    IAssemblySymbol ISymbol.containingAssembly => null;
 }

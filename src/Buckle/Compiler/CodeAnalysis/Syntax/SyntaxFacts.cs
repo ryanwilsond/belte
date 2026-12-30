@@ -1102,4 +1102,111 @@ public static class SyntaxFacts {
                 return false;
         }
     }
+
+    internal static bool IsNamespaceAliasQualifier(ExpressionSyntax node) {
+        return node.parent is AliasQualifiedNameSyntax parent && parent.alias == node;
+    }
+
+    internal static bool IsInNamespaceOrTypeContext(ExpressionSyntax node) {
+        if (node is not null) {
+            node = SyntaxFactory.GetStandaloneExpression(node);
+            var parent = node.parent;
+
+            if (parent is not null) {
+                switch (parent.kind) {
+                    case SyntaxKind.UsingDirective:
+                        return ((UsingDirectiveSyntax)parent).namespaceOrType == node;
+                    case SyntaxKind.QualifiedName:
+                        return ((QualifiedNameSyntax)parent).left == node;
+                    default:
+                        return IsInTypeOnlyContext(node);
+                }
+            }
+        }
+
+        return false;
+    }
+
+    internal static bool IsInTypeOnlyContext(ExpressionSyntax node) {
+        node = SyntaxFactory.GetStandaloneExpression(node);
+        var parent = node.parent;
+
+        if (parent is not null) {
+            // TODO Maybe some missing
+            switch (parent.kind) {
+                case SyntaxKind.Attribute:
+                    return ((AttributeSyntax)parent).name == node;
+                case SyntaxKind.ArrayType:
+                    return ((ArrayTypeSyntax)parent).elementType == node;
+                case SyntaxKind.PointerType:
+                    return ((PointerTypeSyntax)parent).elementType == node;
+                case SyntaxKind.FunctionPointerType:
+                case SyntaxKind.FunctionType:
+                    throw ExceptionUtilities.Unreachable();
+                case SyntaxKind.NullableType:
+                    return ((NullableTypeSyntax)parent).type == node;
+                case SyntaxKind.NonNullableType:
+                    return ((NullableTypeSyntax)parent).type == node;
+                case SyntaxKind.CastExpression:
+                    return ((CastExpressionSyntax)parent).type == node;
+                case SyntaxKind.ObjectCreationExpression:
+                    return ((ObjectCreationExpressionSyntax)parent).type == node;
+                case SyntaxKind.StackAllocExpression:
+                    return ((StackAllocExpressionSyntax)parent).type == node;
+                case SyntaxKind.VariableDeclaration:
+                    return ((VariableDeclarationSyntax)parent).type == node;
+                case SyntaxKind.CatchClauseDeclaration:
+                    return ((CatchClauseDeclarationSyntax)parent).type == node;
+                case SyntaxKind.TypeOfExpression:
+                    return ((TypeOfExpressionSyntax)parent).type == node;
+                case SyntaxKind.SizeOfExpression:
+                    return ((SizeOfExpressionSyntax)parent).type == node;
+                case SyntaxKind.DefaultExpression:
+                    return ((DefaultExpressionSyntax)parent).type == node;
+                case SyntaxKind.ReferenceType:
+                    return ((ReferenceTypeSyntax)parent).type == node;
+                case SyntaxKind.Parameter:
+                case SyntaxKind.FunctionPointerParameter:
+                    return ((BaseParameterSyntax)parent).type == node;
+                case SyntaxKind.MethodDeclaration:
+                    return ((MethodDeclarationSyntax)parent).returnType == node;
+                case SyntaxKind.OperatorDeclaration:
+                    return ((OperatorDeclarationSyntax)parent).returnType == node;
+                case SyntaxKind.ConversionDeclaration:
+                    return ((ConversionDeclarationSyntax)parent).type == node;
+                case SyntaxKind.LiteralOperatorDeclaration:
+                    return ((LiteralOperatorDeclarationSyntax)parent).returnType == node;
+                case SyntaxKind.PropertyDeclaration:
+                    return ((PropertyDeclarationSyntax)parent).type == node;
+                case SyntaxKind.LocalFunctionStatement:
+                    return ((LocalFunctionStatementSyntax)parent).returnType == node;
+                case SyntaxKind.ParenthesizedLambdaExpression:
+                    return ((ParenthesizedLambdaExpressionSyntax)parent).returnType == node;
+                case SyntaxKind.BaseType:
+                    return true;
+                case SyntaxKind.ExplicitInterfaceSpecifier:
+                    return ((ExplicitInterfaceSpecifierSyntax)parent).name == node;
+                case SyntaxKind.DeclarationPattern:
+                    return ((DeclarationPatternSyntax)parent).type == node;
+                case SyntaxKind.TupleElement:
+                    return ((TupleElementSyntax)parent).type == node;
+                case SyntaxKind.DeclarationExpression:
+                    return ((DeclarationExpressionSyntax)parent).type == node;
+                case SyntaxKind.IncompleteMember:
+                    return ((IncompleteMemberSyntax)parent).type == node;
+            }
+        }
+
+        return false;
+    }
+
+    internal static bool IsCalled(ExpressionSyntax node) {
+        node = SyntaxFactory.GetStandaloneExpression(node);
+        return node.parent is CallExpressionSyntax inv && inv.expression == node;
+    }
+
+    internal static bool IsIndexed(ExpressionSyntax node) {
+        node = SyntaxFactory.GetStandaloneExpression(node);
+        return node.parent is IndexExpressionSyntax indexer && indexer.expression == node;
+    }
 }

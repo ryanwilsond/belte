@@ -1,8 +1,7 @@
 
 namespace Buckle.CodeAnalysis;
 
-public enum OperationKind : int
-{
+public enum OperationKind : int {
     None = 0,
     Invalid = 1,
     Block = 2,

@@ -133,19 +133,13 @@ public static partial class BuckleCommandLine {
             me = processName
         };
 
-        var hasEarlyExitDialog = dialogs.machine ||
-                                 dialogs.version ||
-                                 dialogs.help ||
-                                 dialogs.error is not null ||
-                                 dialogs.clearCache;
-
         if (multipleExplains)
             ResolveDiagnostic(Belte.Diagnostics.Error.MultipleExplains(), processName, state);
 
         if (dialogs.clearSubmissions)
             ShowClearSubmissionsDialog();
 
-        if (hasEarlyExitDialog) {
+        if (HasEarlyExitDialog(dialogs)) {
             diagnostics.Clear();
             ShowDialogs(dialogs, multipleExplains, diagnostics);
             ResolveDiagnostics(diagnostics, processName, state);
@@ -932,6 +926,16 @@ public class {name} {{
         return SuccessExitCode;
     }
 
+    private static bool TryDeserializeJson<T>(string json, out T meta) {
+        try {
+            meta = JsonSerializer.Deserialize<T>(json);
+            return true;
+        } catch (JsonException) {
+            meta = default;
+            return false;
+        }
+    }
+
     private static void UpdateLastAccess(
         string cacheRoot,
         CacheIndex index,
@@ -944,7 +948,13 @@ public class {name} {{
         entry.lastAccess = newLastAccess;
 
         var json = File.ReadAllText(metaPath);
-        var meta = JsonSerializer.Deserialize<CacheMetadata>(json);
+
+        if (!TryDeserializeJson<CacheMetadata>(json, out var meta)) {
+            // TODO Consider some diagnostic here
+            Debug.Assert(false);
+            return;
+        }
+
         meta.lastAccess = newLastAccess;
         File.WriteAllText(metaPath, JsonSerializer.Serialize(meta));
 
@@ -982,8 +992,15 @@ public class {name} {{
     private static CacheIndex LoadOrBuildIndex(string cacheRoot) {
         var indexPath = Path.Combine(cacheRoot, "index.json");
 
-        if (File.Exists(indexPath))
-            return JsonSerializer.Deserialize<CacheIndex>(File.ReadAllText(indexPath));
+        if (File.Exists(indexPath)) {
+            if (!TryDeserializeJson<CacheIndex>(File.ReadAllText(indexPath), out var meta)) {
+                // TODO Consider some diagnostic here
+                Debug.Assert(false);
+                return null;
+            }
+
+            return meta;
+        }
 
         var index = new CacheIndex();
 
@@ -993,20 +1010,18 @@ public class {name} {{
             if (!File.Exists(metaPath))
                 continue;
 
-            try {
-                var meta = JsonSerializer.Deserialize<CacheMetadata>(File.ReadAllText(metaPath));
-
-                var entry = new CacheIndexEntry {
-                    path = dir,
-                    lastAccess = meta.lastAccess,
-                    sizeBytes = meta.sizeBytes
-                };
-
-                index.entries[dir] = entry;
-                index.totalSizeBytes += meta.sizeBytes;
-            } catch {
+            if (!TryDeserializeJson<CacheMetadata>(File.ReadAllText(metaPath), out var meta))
                 // ignore corrupt entries
-            }
+                continue;
+
+            var entry = new CacheIndexEntry {
+                path = dir,
+                lastAccess = meta.lastAccess,
+                sizeBytes = meta.sizeBytes
+            };
+
+            index.entries[dir] = entry;
+            index.totalSizeBytes += meta.sizeBytes;
         }
 
         BuildManager.SaveIndex(cacheRoot, index);
@@ -1058,6 +1073,9 @@ public class {name} {{
         if (dialogs.error is not null && !multipleExplains)
             ShowErrorHelp(dialogs.error, diagnostics);
 
+        if (dialogs.cacheInfo)
+            ShowCacheInfoDialog();
+
         if (dialogs.clearCache)
             ShowClearCacheDialog();
     }
@@ -1081,13 +1099,28 @@ public class {name} {{
         return;
     }
 
+    private static void ShowCacheInfoDialog() {
+        var cacheRoot = GetBuildDirectory();
+        var indexPath = Path.Combine(cacheRoot, "index.json");
+
+        var entryCount = 0;
+        long byteCount = 0;
+
+        if (File.Exists(indexPath) && TryDeserializeJson<CacheIndex>(File.ReadAllText(indexPath), out var meta)) {
+            entryCount = meta.entries.Count;
+            byteCount = meta.totalSizeBytes;
+        }
+
+        Console.WriteLine($"Build cache info: {entryCount} entries, {byteCount} bytes");
+    }
+
     private static void ShowClearCacheDialog() {
         var cacheRoot = GetBuildDirectory();
         var indexPath = Path.Combine(cacheRoot, "index.json");
         long? size = null;
 
-        if (File.Exists(indexPath))
-            size = JsonSerializer.Deserialize<CacheIndex>(File.ReadAllText(indexPath)).totalSizeBytes;
+        if (File.Exists(indexPath) && TryDeserializeJson<CacheIndex>(File.ReadAllText(indexPath), out var meta))
+            size = meta.totalSizeBytes;
 
         Directory.Delete(cacheRoot, recursive: true);
 
@@ -1515,6 +1548,7 @@ public class {name} {{
             version = false,
             clearSubmissions = false,
             clearCache = false,
+            cacheInfo = false,
             error = null,
             startStop = false,
         };
@@ -1617,6 +1651,9 @@ public class {name} {{
                     break;
                 case "--clearcache":
                     tempDialogs.clearCache = true;
+                    break;
+                case "--cacheinfo":
+                    tempDialogs.cacheInfo = true;
                     break;
                 case "--noout":
                     state.noOut = true;
@@ -1944,7 +1981,7 @@ public class {name} {{
         dialogs = tempDialogs;
         diagnostics.PushRange(diagnosticsCL);
 
-        if (dialogs.machine || dialogs.help || dialogs.version || dialogs.error is not null || dialogs.clearCache)
+        if (HasEarlyExitDialog(dialogs))
             return state;
 
         state.tasks = tasks.ToArray();
@@ -2042,6 +2079,15 @@ public class {name} {{
         ResolveOutputFileNames(state.tasks, state.finishStage, specifyOut ? state.outputFilename : null);
 
         return state;
+    }
+
+    private static bool HasEarlyExitDialog(ShowDialogs dialogs) {
+        return dialogs.machine ||
+               dialogs.version ||
+               dialogs.help ||
+               dialogs.error is not null ||
+               dialogs.clearCache ||
+               dialogs.cacheInfo;
     }
 
     private static void AddDefaultExcludeWarningsAsErrors(
