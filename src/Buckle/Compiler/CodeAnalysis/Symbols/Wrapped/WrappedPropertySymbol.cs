@@ -47,4 +47,6 @@ internal abstract class WrappedPropertySymbol : PropertySymbol {
     internal override bool isSealed => _underlyingProperty.isSealed;
 
     internal override bool isExtern => _underlyingProperty.isExtern;
+
+    internal override int? lookupPriority => _underlyingProperty.lookupPriority;
 }

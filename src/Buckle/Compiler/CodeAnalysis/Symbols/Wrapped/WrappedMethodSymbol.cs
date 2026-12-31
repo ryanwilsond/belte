@@ -75,6 +75,8 @@ internal abstract class WrappedMethodSymbol : MethodSymbol {
 
     internal override bool hasRuntimeSpecialName => underlyingMethod.hasRuntimeSpecialName;
 
+    internal override int? lookupPriority => underlyingMethod.lookupPriority;
+
     internal override bool IsMetadataVirtual(bool forceComplete = false)
         => underlyingMethod.IsMetadataVirtual(forceComplete);
 

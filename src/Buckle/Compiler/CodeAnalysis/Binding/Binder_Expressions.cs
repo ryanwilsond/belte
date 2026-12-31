@@ -7938,7 +7938,8 @@ internal partial class Binder {
 
             var receiverSymbol = receiver?.expressionSymbol;
 
-            if (receiverSymbol.IsConstOrConstExprResult()) {
+            if (receiverSymbol.IsConstOrConstExprResult() &&
+                DiagnosticPass.TypeCanBeMutated(receiverSymbol.GetTypeOrReturnType().type)) {
                 diagnostics.Push(Error.NonConstantCallOnConstant(node.location, methodSymbol));
                 return true;
             }

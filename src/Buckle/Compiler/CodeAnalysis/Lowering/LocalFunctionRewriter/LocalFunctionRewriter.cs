@@ -611,12 +611,16 @@ internal sealed partial class LocalFunctionRewriter : MethodToClassRewriter {
 
     internal override BoundNode VisitBlockStatement(BoundBlockStatement node) {
         if (_frames.TryGetValue(node, out var frame)) {
-            return IntroduceFrame(node, frame,
-                (ArrayBuilder<BoundStatement> prologue, ArrayBuilder<DataContainerSymbol> newLocals) =>
-                RewriteBlock(node, prologue, newLocals));
+            return IntroduceFrame(
+                node,
+                frame,
+                (prologue, newLocals) =>
+                    RewriteBlock(node, prologue, newLocals)
+            );
         } else {
             return RewriteBlock(
-                node, ArrayBuilder<BoundStatement>.GetInstance(),
+                node,
+                ArrayBuilder<BoundStatement>.GetInstance(),
                 ArrayBuilder<DataContainerSymbol>.GetInstance()
             );
         }

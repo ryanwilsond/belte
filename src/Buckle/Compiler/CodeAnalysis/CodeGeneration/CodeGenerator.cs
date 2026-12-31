@@ -688,13 +688,16 @@ internal sealed partial class CodeGenerator {
 
     #region Statements
 
-    private void DeclareLocal(DataContainerSymbol local) {
+    private void DeclareLocal(DataContainerSymbol local, bool ignoreDuplicateLocals = false) {
         Debug.Assert(local.refKind == RefKind.None || local.synthesizedKind.IsLongLived());
 
         if (IsStackLocal(local) || local.isConstExpr)
             return;
 
         Debug.Assert(!local.type.IsVoidType());
+
+        if (ignoreDuplicateLocals && _builder.localSlotManager.TryGetLocal(local, out _))
+            return;
 
         _builder.DeclareLocal(
             local.type,
@@ -706,9 +709,9 @@ internal sealed partial class CodeGenerator {
         );
     }
 
-    private void EmitBlock(BoundBlockStatement block) {
+    private void EmitBlock(BoundBlockStatement block, bool ignoreDuplicateLocals = false) {
         foreach (var local in block.locals)
-            DeclareLocal(local);
+            DeclareLocal(local, ignoreDuplicateLocals);
 
         foreach (var statement in block.statements)
             EmitStatement(statement);
@@ -1289,7 +1292,8 @@ oneMoreTime:
 
         _builder.BeginTry(statement);
 
-        EmitBlock(statement.body);
+        // TODO Eventually block statements should be cleaned up to avoid having duplicate locals ever
+        EmitBlock(statement.body, ignoreDuplicateLocals: true);
 
         if (hasCatch) {
             _builder.BeginCatch();
@@ -1298,7 +1302,7 @@ oneMoreTime:
 
         if (hasFinally) {
             _builder.BeginFinally();
-            EmitBlock(statement.finallyBody);
+            EmitBlock(statement.finallyBody, ignoreDuplicateLocals: true);
         }
 
         _builder.EndTry(hasFinally);
@@ -1324,7 +1328,7 @@ oneMoreTime:
         }
 
         foreach (var local in statement.locals)
-            DeclareLocal(local);
+            DeclareLocal(local, ignoreDuplicateLocals: true);
 
         var exceptionSourceOpt = statement.exceptionSource;
 
@@ -1363,7 +1367,7 @@ oneMoreTime:
             _builder.Emit(OpCode.Pop);
         }
 
-        EmitBlock(statement.body);
+        EmitBlock(statement.body, ignoreDuplicateLocals: true);
     }
 
     private void EmitSequencePoint(BoundSequencePoint node) {

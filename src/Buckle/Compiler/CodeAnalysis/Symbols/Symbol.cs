@@ -192,6 +192,8 @@ internal abstract class Symbol : ISymbol {
         }
     }
 
+    internal virtual int? lookupPriority => null;
+
     internal abstract void Accept(SymbolVisitor visitor);
 
     internal abstract TResult Accept<TArgument, TResult>(SymbolVisitor<TArgument, TResult> visitor, TArgument a);

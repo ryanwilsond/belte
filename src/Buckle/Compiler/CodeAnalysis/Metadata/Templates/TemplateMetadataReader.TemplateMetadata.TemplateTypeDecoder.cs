@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Text;
+using System.Threading;
 using Buckle.CodeAnalysis.Binding;
 using Buckle.CodeAnalysis.Symbols;
 using Buckle.Utilities;
@@ -300,7 +301,8 @@ internal sealed partial class TemplateMetadataReader {
                     Debug.Assert(_reader.BaseStream.Position == _offsetAfterBaseType + 2);
                     Debug.Assert(count == _typeEntry.arity);
 
-                    _templateParameters = new TemplateParameterInfo[count];
+                    var templateParameters = ArrayBuilder<TemplateParameterInfo>.GetInstance(count);
+                    templateParameters.Count = count;
 
                     for (var i = 0; i < count; i++) {
                         var startOfParam = _reader.BaseStream.Position;
@@ -331,7 +333,7 @@ internal sealed partial class TemplateMetadataReader {
                         for (var j = 0; j < constraintMethodCount; j++)
                             constraintMethods[j] = _reader.ReadUInt32();
 
-                        _templateParameters[i] = new TemplateParameterInfo(
+                        templateParameters[i] = new TemplateParameterInfo(
                             name,
                             attributes,
                             flags,
@@ -344,6 +346,7 @@ internal sealed partial class TemplateMetadataReader {
                     }
 
                     _offsetAfterTemplateParameters = (uint)_reader.BaseStream.Position;
+                    Interlocked.CompareExchange(ref _templateParameters, templateParameters.ToArrayAndFree(), null);
                     _readTemplateParameters = true;
                 }
             }

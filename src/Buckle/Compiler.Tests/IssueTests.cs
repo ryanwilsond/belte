@@ -5326,4 +5326,129 @@ public sealed class IssueTests {
 
         AssertDiagnostics(text, diagnostics, _writer, checkLocations: false);
     }
+
+    [Fact]
+    public void Forward_ErrorMethodDoesNotCrashDiagnosticPass() {
+        var text = @"
+            namespace C {
+                forward A = [B].C;
+            }
+
+            namespace P {
+                using C;
+
+                public static class Program {
+                    public static void Main() {
+                        A();
+                    }
+                }
+            }
+        ";
+
+        var diagnostics = @"
+            the type or namespace name 'B' could not be found
+        ";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void DiagnosticPass_WarnsToMakeLocalFinal() {
+        var text = @"
+            class A {
+                int a = 0;
+            }
+
+            void C() {
+                var [a] = new A();
+                M(a);
+            }
+
+            void M(A? a) {
+                _ = a;
+            }
+        ";
+
+        var diagnostics = @"
+            local 'a' could be marked 'final'
+        ";
+
+        AssertDiagnostics(text, diagnostics, _writer, minimumSeverity: DiagnosticSeverity.Warning);
+    }
+
+    [Fact]
+    public void DiagnosticPass_AllowsNonConstCallOnImmutableType() {
+        var text = @"
+            constexpr str = ""text"";
+            _ = str.StartsWith(""te"");
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void DiagnosticPass_AllowsNonConstCallOnImmutableType2() {
+        var text = @"
+            const str = ""text"";
+            _ = str.StartsWith(""te"");
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void DiagnosticPass_AllowsNonConstCallOnImmutableType3() {
+        var text = @"
+            constexpr str = ""text"";
+            M(str);
+
+            void M(string s) { }
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void DiagnosticPass_AllowsNonConstCallOnImmutableType4() {
+        var text = @"
+            const str = ""text"";
+            M(str);
+
+            void M(string s) { }
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void ConditionalCall_DoesntReportUseOfUnassignedTemp() {
+        var text = @"
+            public class A {
+                public int f = 0;
+
+                destructor() {}
+            }
+
+            public static class Program {
+                public static A? a;
+
+                public static void Main() {
+                    a = new();
+                    a?.Dispose();
+                }
+            }
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
 }

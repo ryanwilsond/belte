@@ -5,13 +5,13 @@ using System.Threading;
 namespace Buckle.Utilities;
 
 internal static class IOUtilities {
-    internal static bool TryIOOperation(Action action) {
-        for (var j = 1; j < 4; j++) {
+    internal static bool TryIOOperation(Action action, int maxAttempts = 3) {
+        for (var j = 1; j < maxAttempts + 1; j++) {
             try {
                 action();
                 return true;
             } catch (IOException) {
-                if (j < 3)
+                if (j < maxAttempts)
                     Thread.Sleep(j * 10);
             }
         }

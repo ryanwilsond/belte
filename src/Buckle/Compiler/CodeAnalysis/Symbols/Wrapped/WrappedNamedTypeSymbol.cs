@@ -41,6 +41,8 @@ internal abstract class WrappedNamedTypeSymbol : NamedTypeSymbol {
 
     internal override bool isInterface => underlyingNamedType.isInterface;
 
+    internal override int? lookupPriority => underlyingNamedType.lookupPriority;
+
     internal override AttributeUsageInfo GetAttributeUsageInfo() {
         return underlyingNamedType.GetAttributeUsageInfo();
     }

@@ -328,8 +328,11 @@ internal partial class ILEmitter : ModuleBuilder {
             if (!wrote)
                 diagnostics.Push(Error.UnableToOpenFile(dllPath));
         } else {
-            // TODO This operation is fairly expensive, anything we can do about it?
-            var wrote = IOUtilities.TryIOOperation(() => _assemblyDefinition.Write(dllPath));
+            // It would be a shame to do all of this compilation work and have the final IO operation fail,
+            // so we allow extra attempts
+            // TODO Could tune max attempts more, this is sort of arbitrary
+            // Worst case is 10 attempts = 450 ms sleep time
+            var wrote = IOUtilities.TryIOOperation(() => _assemblyDefinition.Write(dllPath), maxAttempts: 10);
 
             if (!wrote)
                 diagnostics.Push(Error.UnableToOpenFile(dllPath));
@@ -2031,10 +2034,8 @@ internal partial class ILEmitter : ModuleBuilder {
         Debug.Assert(!nullabilityAttribute.IsErrorType());
 
         var attributeType = Resolve(GetType(nullabilityAttribute, import: false));
-
-        var attributeCtor = _assemblyDefinition.MainModule.ImportReference(
-            attributeType.GetConstructors().Single(c => c.Parameters.Count == 1)
-        );
+        var ctor = attributeType.GetConstructors().Single(c => c.Parameters.Count == 1);
+        var attributeCtor = _assemblyDefinition.MainModule.ImportReferenceThreadSafe(ctor);
 
         var attribute = new CustomAttribute(attributeCtor);
 

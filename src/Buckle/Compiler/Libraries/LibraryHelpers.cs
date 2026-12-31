@@ -175,7 +175,8 @@ public static class LibraryHelpers {
             baseType ?? compilation.GetSpecialType(SpecialType.Object),
             DeclarationModifiers.Public | modifiers,
             compilation.belteNamespace,
-            []
+            [],
+            lookupPriority: -1
         );
 
         var builder = ArrayBuilder<Symbol>.GetInstance();

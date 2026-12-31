@@ -1416,6 +1416,12 @@ internal sealed class Lowerer : BoundTreeRewriterWithStackGuard {
         */
         var method = expression.method;
 
+        // TODO I don't like this being here
+        // This *should* be the only node that needs this check, things like object creation and function pointers
+        // hold the containing type in the node types already
+        if (!method.IsFromCompilation(_compilation))
+            _compilation.NoteUsedAssemblyFromSymbol(method);
+
         if (!_sawCompileTimeExpression) {
             foreach (var parameter in method.parameters) {
                 if (parameter.hasExpressionDefaultValue) {

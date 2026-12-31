@@ -57,6 +57,8 @@ internal abstract class WrappedTemplateParameterSymbol : TemplateParameterSymbol
 
     internal override TextLocation location => underlyingTemplateParameter.location;
 
+    internal override int? lookupPriority => underlyingTemplateParameter.lookupPriority;
+
     internal override void EnsureConstraintsAreResolved() {
         underlyingTemplateParameter.EnsureConstraintsAreResolved();
     }

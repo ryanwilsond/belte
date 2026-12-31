@@ -316,6 +316,9 @@ internal sealed partial class DiagnosticPass : BoundTreeWalkerWithStackGuard {
     }
 
     internal override BoundNode VisitCallExpression(BoundCallExpression node) {
+        if (node.method is ErrorMethodSymbol)
+            return base.VisitCallExpression(node);
+
         _seenPossibleThrowingNode |= !node.method.isNoThrow;
 
         if (!node.method.isEffectivelyConst)
@@ -336,6 +339,8 @@ internal sealed partial class DiagnosticPass : BoundTreeWalkerWithStackGuard {
     }
 
     private void NoteUsedAsVar(BoundExpression node) {
+        node = StripImplicitCasts(node);
+
         switch (node) {
             case BoundDataContainerExpression dataContainerExpression:
                 var local = dataContainerExpression.dataContainer;
@@ -358,7 +363,7 @@ internal sealed partial class DiagnosticPass : BoundTreeWalkerWithStackGuard {
         }
     }
 
-    private static bool TypeCanBeMutated(TypeSymbol type) {
+    internal static bool TypeCanBeMutated(TypeSymbol type) {
         type = type.StrippedType();
 
         switch (type.specialType) {
@@ -599,6 +604,13 @@ internal sealed partial class DiagnosticPass : BoundTreeWalkerWithStackGuard {
             _localUsage.TryAdd(local, LocalUsageInfo.NotUsed);
 
         return base.VisitForEachStatement(node);
+    }
+
+    internal override BoundNode VisitCatchBlockStatement(BoundCatchBlockStatement node) {
+        foreach (var local in node.locals)
+            _localUsage.TryAdd(local, LocalUsageInfo.NotUsed);
+
+        return base.VisitCatchBlockStatement(node);
     }
 
     internal override BoundNode VisitIndexerAccessExpression(BoundIndexerAccessExpression node) {

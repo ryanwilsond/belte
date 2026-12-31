@@ -83,7 +83,9 @@ internal class DeclarationComputer {
             var assemblyToScope = model.compilation.assembly;
             var assemblyScopedNamespaceSymbol = namespaceSymbol.constituentNamespaces
                 .FirstOrDefault(
+#pragma warning disable CS0252
                     static (ns, assemblyToScope) => ns.containingAssembly == assemblyToScope, assemblyToScope
+#pragma warning restore CS0252
                 );
 
             if (assemblyScopedNamespaceSymbol is not null) {

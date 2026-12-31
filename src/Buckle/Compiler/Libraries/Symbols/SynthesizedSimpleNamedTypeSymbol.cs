@@ -21,7 +21,8 @@ internal sealed class SynthesizedSimpleNamedTypeSymbol : NamedTypeSymbol {
         DeclarationModifiers modifiers,
         Symbol earlyContainingSymbol,
         TypeWithAnnotations[] templateParameterTypes,
-        SpecialType specialType = SpecialType.None) {
+        SpecialType specialType = SpecialType.None,
+        int? lookupPriority = null) {
         this.name = name;
         this.typeKind = typeKind;
         this.baseType = baseType;
@@ -38,6 +39,7 @@ internal sealed class SynthesizedSimpleNamedTypeSymbol : NamedTypeSymbol {
 
         templateParameters = builder.ToImmutableAndFree();
         arity = templateParameters.Length;
+        this.lookupPriority = lookupPriority;
     }
 
     public override string name { get; }
@@ -53,6 +55,8 @@ internal sealed class SynthesizedSimpleNamedTypeSymbol : NamedTypeSymbol {
     public override SpecialType specialType { get; }
 
     public override TypeKind typeKind { get; }
+
+    internal override int? lookupPriority { get; }
 
     internal override bool mangleName => false;
 

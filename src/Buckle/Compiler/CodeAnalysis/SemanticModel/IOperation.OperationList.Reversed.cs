@@ -36,14 +36,14 @@ public partial interface IOperation {
                         return builder.ToImmutableAndFree();
                 }
 
-                static ImmutableArray<IOperation> ReverseArray(ImmutableArray<IOperation> input) {
-                    var builder = ArrayBuilder2<IOperation>.GetInstance(input.Length);
+                // static ImmutableArray<IOperation> ReverseArray(ImmutableArray<IOperation> input) {
+                //     var builder = ArrayBuilder2<IOperation>.GetInstance(input.Length);
 
-                    for (var i = input.Length - 1; i >= 0; i--)
-                        builder.Add(input[i]);
+                //     for (var i = input.Length - 1; i >= 0; i--)
+                //         builder.Add(input[i]);
 
-                    return builder.ToImmutableAndFree();
-                }
+                //     return builder.ToImmutableAndFree();
+                // }
             }
 
             IEnumerator<IOperation> IEnumerable<IOperation>.GetEnumerator() {

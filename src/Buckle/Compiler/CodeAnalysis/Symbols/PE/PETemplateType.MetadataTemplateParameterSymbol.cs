@@ -8,6 +8,7 @@ using TemplateTypeDecoder = Buckle.CodeAnalysis.TemplateMetadataReader.TemplateM
 using TemplateMethodDecoder = Buckle.CodeAnalysis.TemplateMetadataReader.TemplateMetadata.TemplateMethodDecoder;
 using TemplateDecoder = Buckle.CodeAnalysis.TemplateMetadataReader.TemplateMetadata.TemplateDecoder;
 using Microsoft.CodeAnalysis.PooledObjects;
+using System.Diagnostics;
 
 namespace Buckle.CodeAnalysis.Symbols;
 
@@ -48,6 +49,7 @@ internal sealed partial class PETemplateType {
             _attributes = info.customAttributes.ToImmutableArray();
             _constraintTypes = info.constraintTypes.SelectAsArray(t => new TypeWithAnnotations(t));
             _constraintMethodIndices = info.constraintMethods;
+            Debug.Assert(_constraintMethodIndices is not null);
         }
 
         internal MetadataTemplateParameterSymbol(
@@ -78,6 +80,7 @@ internal sealed partial class PETemplateType {
             _attributes = info.customAttributes.ToImmutableArray();
             _constraintTypes = info.constraintTypes.SelectAsArray(t => new TypeWithAnnotations(t));
             _constraintMethodIndices = info.constraintMethods;
+            Debug.Assert(_constraintMethodIndices is not null);
         }
 
         internal MetadataTemplateParameterSymbol(
@@ -171,6 +174,8 @@ internal sealed partial class PETemplateType {
 
         private ImmutableArray<MethodSymbol> GetDeclaredConstraintMethods(
             ConsList<PETemplateParameterSymbol> inProgress) {
+            Debug.Assert(_constraintMethodIndices is not null);
+
             if (_constraintMethodIndices.Length == 0)
                 return [];
 

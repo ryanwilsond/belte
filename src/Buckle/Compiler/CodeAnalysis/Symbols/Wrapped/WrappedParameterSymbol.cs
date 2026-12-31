@@ -47,6 +47,8 @@ internal abstract class WrappedParameterSymbol : ParameterSymbol {
 
     internal sealed override bool isMetadataOut => underlyingParameter.isMetadataOut;
 
+    internal override int? lookupPriority => underlyingParameter.lookupPriority;
+
     internal override ImmutableArray<AttributeData> GetAttributes() {
         return underlyingParameter.GetAttributes();
     }

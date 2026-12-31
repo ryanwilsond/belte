@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Linq;
+using Buckle.CodeAnalysis.Lowering;
 using Buckle.CodeAnalysis.Symbols;
 using Buckle.CodeAnalysis.Text;
 using Buckle.Diagnostics;
@@ -3068,7 +3069,7 @@ internal sealed partial class OverloadResolution {
         if (argRefKind != parRefKind)
             return Conversion.None;
 
-        if (argConstness && !parConstness)
+        if (argConstness && !parConstness && DiagnosticPass.TypeCanBeMutated(parameterType))
             return Conversion.None;
 
         if (parConstExpr && !argConstExpr)

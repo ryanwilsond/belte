@@ -720,7 +720,7 @@ internal partial class Binder {
 
         var left = CreateBoundNamespaceOrTypeExpression(
             syntax,
-            BindNamespaceOrTypeSymbol(qualifiedName.left, diagnostics, basesBeingResolved).namespaceOrTypeSymbol
+            BindNamespaceOrTypeSymbol(qualifiedName.left, tempDiagnostics2, basesBeingResolved).namespaceOrTypeSymbol
         );
 
         var result = BindMemberAccessWithBoundLeft(
@@ -7073,9 +7073,14 @@ symIsHidden:;
         TextLocation errorLocation,
         bool diagnose) {
         Binder binder = null;
+        // This currently works by doing a normal lookup if no negative priorities are seen
+        // If currently on a negative priority, keep searching outward to find higher numbers
+        // TODO Currently, this ignores positive priorities
+        // Probably keep it this way otherwise need to search every binder every lookup which is really bad for performance
+        int? lookupPriority = null;
 
-        for (var scope = this; scope is not null && !result.isMultiViable; scope = scope.next) {
-            if (binder is not null) {
+        for (var scope = this; scope is not null && (!result.isMultiViable || lookupPriority < 0); scope = scope.next) {
+            if (binder is not null && !result.isMultiViable) {
                 var tmp = LookupResult.GetInstance();
 
                 scope.LookupSymbolsInSingleBinder(
@@ -7092,8 +7097,10 @@ symIsHidden:;
                 result.MergeEqual(tmp);
                 tmp.Free();
             } else {
+                var tmp = LookupResult.GetInstance();
+
                 scope.LookupSymbolsInSingleBinder(
-                    result,
+                    tmp,
                     name,
                     arity,
                     basesBeingResolved,
@@ -7103,12 +7110,28 @@ symIsHidden:;
                     diagnose
                 );
 
-                if (!result.isClear)
-                    binder = scope;
+                if (!tmp.isClear) {
+                    var priority = GetLookupPriority(tmp);
+
+                    if (lookupPriority is null || priority > lookupPriority) {
+                        result.Clear();
+                        lookupPriority = priority;
+                        result.MergeEqual(tmp);
+                    }
+
+                    if (!result.isClear)
+                        binder = scope;
+                }
+
+                tmp.Free();
             }
         }
 
         return binder;
+
+        static int GetLookupPriority(LookupResult result) {
+            return result.symbols.Max(s => s.lookupPriority) ?? 0;
+        }
     }
 
     internal virtual void LookupSymbolsInSingleBinder(

@@ -153,8 +153,10 @@ internal sealed class SynthesizedEntryPoint : SourceMemberMethodSymbol {
         while (previousNamespaces.Count != 0)
             result = new InContainerBinder(previousNamespaces.Pop(), result);
 
+        var globalNamespace = compilation.globalNamespaceInternal;
         var declaringSymbol = (SourceNamespaceSymbol)compilation.sourceModule.globalNamespace;
         result = WithUsingAliasesBinder.Create(declaringSymbol, syntaxNode, WithUsingNamespacesAndTypesBinder.Create(declaringSymbol, syntaxNode, result));
+        result = new InContainerBinder(globalNamespace, result);
         result = new InContainerBinder(containingType, result);
         result = new InMethodBinder(this, result);
         result = result.WithAdditionalFlags(ignoreAccessibility ? BinderFlags.IgnoreAccessibility : BinderFlags.None);

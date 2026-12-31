@@ -460,7 +460,7 @@ internal class SharedExpander : BoundTreeExpander {
 
         // TODO Could this instead be moved into conditional access operator detecting UseKind.None?
         if (replacement is BoundConditionalOperator c && c.trueExpression.type.IsVoidType())
-            return RewriteVoidTernaryCall(c);
+            return RewriteVoidTernaryCall(c, statements);
 
         if (replacement is not null)
             statements.Add(statement.Update(replacement));
@@ -468,7 +468,9 @@ internal class SharedExpander : BoundTreeExpander {
         return statements;
     }
 
-    internal List<BoundStatement> RewriteVoidTernaryCall(BoundConditionalOperator conditional) {
+    internal List<BoundStatement> RewriteVoidTernaryCall(
+        BoundConditionalOperator conditional,
+        List<BoundStatement> statements) {
         if (!conditional.falseExpression.IsLiteralNull())
             throw ExceptionUtilities.Unreachable();
 
@@ -476,11 +478,11 @@ internal class SharedExpander : BoundTreeExpander {
 
         var breakLabel = GenerateLabel();
 
-        var statements = new List<BoundStatement> {
+        statements.AddRange([
             GotoIfNot(syntax, breakLabel, conditional.condition),
             Statement(syntax, conditional.trueExpression),
             Label(syntax, breakLabel)
-        };
+        ]);
 
         return statements;
     }
