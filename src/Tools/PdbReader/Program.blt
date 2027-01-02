@@ -2,12 +2,23 @@ using System;
 using System.IO;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
 
 void Main(string[] args) {
+    if (args.Length() != 2) {
+        Console.WriteLine("Usage: <path/to/pdb> <path/to/dll>");
+        return;
+    }
+
     const path = args[0];
+    const assemblyPath = args[1];
 
     scoped var stream = File.OpenRead(path);
     scoped var provider = MetadataReaderProvider.FromPortablePdbStream(stream)!;
+
+    scoped var assemblyStream = File.OpenRead(assemblyPath);
+    scoped var peReader = new PEReader(assemblyStream);
+    final assemblyReader = PEReaderExtensions.GetMetadataReader(peReader)!;
 
     final reader = provider.GetMetadataReader()!;
 
@@ -22,12 +33,22 @@ void Main(string[] args) {
         final blobHandle = info.SequencePointsBlob;
         final blobReader = reader.GetBlobReader(blobHandle);
 
+        final methodHandle = MetadataTokens.MethodDefinitionHandle(i);
+        final method = assemblyReader.GetMethodDefinition(methodHandle);
+        final methodName = assemblyReader.GetString(method.Name);
+
+        final declaringType = assemblyReader.GetTypeDefinition(method.GetDeclaringType());
+        final typeName = assemblyReader.GetString(declaringType.Name);
+        final namespaceName = assemblyReader.GetString(declaringType.Namespace);
+
+        final fullName = f"{namespaceName}.{typeName}.{methodName}";
+
         Console.WriteLine(f"Blob: {Convert.ToHexString(blobReader.ReadBytes(blobReader.Length))}");
         Console.WriteLine(f"Default document row: {MetadataTokens.GetRowNumber(info.Document)}");
 
         try {
             for (point in info.GetSequencePoints()) {
-                Console.WriteLine(f"Method 0x{(0x06000000 | i).ToString("X8")}: IL_{point.Offset.ToString("X4")}, Document={point.Document}");
+                Console.WriteLine(f"Method {fullName} (0x{(0x06000000 | i).ToString("X8")}): IL_{point.Offset.ToString("X4")}, Document={point.Document}");
                 Console.WriteLine(f"    {point.StartLine}:{point.StartColumn} - {point.EndLine}:{point.EndColumn}, hidden={point.IsHidden}");
             }
         } catch(Exception ex) {

@@ -212,8 +212,27 @@ internal abstract partial class ConversionsBase {
     }
 
     private bool HasArrayConversionToInterface(ArrayTypeSymbol source, TypeSymbol destination) {
-        // TODO
-        return false;
+        if (!source.isSZArray)
+            return false;
+
+        if (!destination.IsInterfaceType())
+            return false;
+
+        if (destination.specialType == SpecialType.System_Collections_IEnumerable)
+            return true;
+
+        var destinationAgg = (NamedTypeSymbol)destination;
+
+        if (destinationAgg.AllTemplateArgumentsCount() != 1)
+            return false;
+
+        if (!destinationAgg.IsPossibleArrayGenericInterface())
+            return false;
+
+        var elementType = source.elementTypeWithAnnotations;
+        var argument0 = destinationAgg.templateArguments[0].type;
+
+        return HasIdentityOrImplicitReferenceConversion(elementType.type, argument0.type);
     }
 
     private bool HasImplicitReferenceTemplateParameterConversion(

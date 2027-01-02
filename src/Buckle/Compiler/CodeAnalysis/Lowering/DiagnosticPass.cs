@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Diagnostics;
 using Buckle.CodeAnalysis.Binding;
 using Buckle.CodeAnalysis.Symbols;
@@ -257,7 +258,9 @@ internal sealed partial class DiagnosticPass : BoundTreeWalkerWithStackGuard {
                                       or DataContainerDeclarationKind.NullBindingLocal
                                       or DataContainerDeclarationKind.ConstantNullBindingLocal
                                       or DataContainerDeclarationKind.PatternLocal
-                                      or DataContainerDeclarationKind.DeclarationExpressionVariable) {
+                                      or DataContainerDeclarationKind.DeclarationExpressionVariable
+                                      or DataContainerDeclarationKind.OutVariable
+                                      or DataContainerDeclarationKind.CatchVariable) {
                 continue;
             }
 
@@ -324,16 +327,7 @@ internal sealed partial class DiagnosticPass : BoundTreeWalkerWithStackGuard {
         if (!node.method.isEffectivelyConst)
             NoteUsedAsVar(node.receiver);
 
-        for (var i = 0; i < node.arguments.Length; i++) {
-            var isConstParam = node.method.parameters[i].isConst;
-            var refKind = node.argumentRefKinds.IsDefault ? RefKind.None : node.argumentRefKinds[i];
-
-            if (!isConstParam)
-                NoteUsedAsVar(node.arguments[i]);
-
-            if (refKind != RefKind.None)
-                NoteUsedAsRef(node.arguments[i], refKind);
-        }
+        NoteArgumentUsage(node.method, node.arguments, node.argumentRefKinds);
 
         return base.VisitCallExpression(node);
     }
@@ -647,12 +641,33 @@ internal sealed partial class DiagnosticPass : BoundTreeWalkerWithStackGuard {
     }
 
     internal override BoundNode VisitObjectCreationExpression(BoundObjectCreationExpression node) {
+        if (node.constructor is ErrorMethodSymbol)
+            return base.VisitObjectCreationExpression(node);
+
         _seenPossibleThrowingNode |= !node.constructor.isNoThrow;
 
         if (_entryType is not null && node.type.Equals(_entryType))
             _diagnostics.Push(Error.CannotCreateEntryType(node.syntax.location));
 
+        NoteArgumentUsage(node.constructor, node.arguments, node.argumentRefKinds);
+
         return base.VisitObjectCreationExpression(node);
+    }
+
+    private void NoteArgumentUsage(
+        MethodSymbol method,
+        ImmutableArray<BoundExpression> arguments,
+        ImmutableArray<RefKind> argumentRefKinds) {
+        for (var i = 0; i < arguments.Length; i++) {
+            var isConstParam = method.parameters[i].isConst;
+            var refKind = argumentRefKinds.IsDefault ? RefKind.None : argumentRefKinds[i];
+
+            if (!isConstParam)
+                NoteUsedAsVar(arguments[i]);
+
+            if (refKind != RefKind.None)
+                NoteUsedAsRef(arguments[i], refKind);
+        }
     }
 
     internal override BoundNode VisitReverseStatement(BoundReverseStatement node) {

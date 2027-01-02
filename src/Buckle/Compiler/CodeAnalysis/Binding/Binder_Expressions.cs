@@ -4628,7 +4628,7 @@ internal partial class Binder {
         ImmutableArray<MethodSymbol> candidateConstructors,
         BelteDiagnosticQueue diagnostics,
         bool wasTargetTyped = false) {
-        ImmutableArray<int> argToParams;
+        ImmutableArray<int> argsToParams;
 
         if (memberResolutionResult.isNotNull) {
             CheckAndCoerceArguments(
@@ -4637,10 +4637,10 @@ internal partial class Binder {
                 analyzedArguments,
                 diagnostics,
                 receiver: null,
-                out argToParams
+                out argsToParams
             );
         } else {
-            argToParams = memberResolutionResult.result.argsToParams;
+            argsToParams = memberResolutionResult.result.argsToParams;
         }
 
         var method = memberResolutionResult.member;
@@ -4652,22 +4652,26 @@ internal partial class Binder {
             analyzedArguments.arguments,
             analyzedArguments.refKinds,
             analyzedArguments.names,
-            ref argToParams,
+            ref argsToParams,
             out var defaultArguments,
             enableCallerInfo: true,
             diagnostics
         );
 
-        var arguments = analyzedArguments.arguments.Select(a => a.expression).ToImmutableArray();
-        var refKinds = analyzedArguments.refKinds.ToImmutableOrNull();
+        (var args, var argRefKinds) = RearrangeArguments(
+            analyzedArguments.arguments,
+            analyzedArguments.refKinds,
+            argsToParams
+        );
+
         var creation = new BoundObjectCreationExpression(
             node,
             method,
             // candidateConstructors,
-            arguments,
+            args.Select(a => a.expression).ToImmutableArray(),
             // analyzedArguments.GetNames(),
-            refKinds,
-            argToParams,
+            argRefKinds,
+            argsToParams,
             defaultArguments,
             // constantValueOpt,
             // boundInitializerOpt,
@@ -5798,8 +5802,8 @@ internal partial class Binder {
         TypeSymbol GetStepType(BoundExpression left, BoundExpression right) {
             var leftType = left.type;
             var rightType = right.type;
-            var leftIsIntegral = left is not null && leftType.specialType.IsIntegral();
-            var rightIsIntegral = right is not null && rightType.specialType.IsIntegral();
+            var leftIsIntegral = left is not null && leftType.GetSpecialTypeSafe().IsIntegral();
+            var rightIsIntegral = right is not null && rightType.GetSpecialTypeSafe().IsIntegral();
 
             if (leftIsIntegral && rightIsIntegral) {
                 var reducedLeft = ReduceNumericIfApplicable(rightType, left, compilation.corLibrary);

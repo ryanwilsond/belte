@@ -39,8 +39,16 @@ public sealed class DisplayText {
     public override string ToString() {
         var builder = new StringBuilder();
 
-        foreach (var segment in segments)
-            builder.Append(segment.text);
+        foreach (var segment in segments) {
+            if (segment.classification == Classification.Line) {
+                builder.AppendLine(segment.text);
+            } else if (segment.classification == Classification.Indent) {
+                builder.Append("    ");
+                builder.Append(segment.text);
+            } else {
+                builder.Append(segment.text);
+            }
+        }
 
         return builder.ToString();
     }

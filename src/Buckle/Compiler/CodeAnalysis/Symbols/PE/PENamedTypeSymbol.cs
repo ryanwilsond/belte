@@ -197,12 +197,6 @@ internal abstract partial class PENamedTypeSymbol : NamedTypeSymbol {
                                 break;
                         }
                     }
-
-                    if (@base?.ToDisplayString(SymbolDisplayFormat.NamespaceQualifiedNameFormat) == "System.Enum")
-                        result = TypeKind.Enum;
-
-                    if (@base?.ToDisplayString(SymbolDisplayFormat.NamespaceQualifiedNameFormat) == "System.ValueType")
-                        result = TypeKind.Struct;
                 }
 
                 _lazyKind = result;

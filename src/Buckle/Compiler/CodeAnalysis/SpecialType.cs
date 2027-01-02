@@ -45,6 +45,14 @@ public enum SpecialType : byte {
     Pointer,
     FunctionPointer,
 
+    // PE special types
+    System_Collections_IEnumerable,
+    System_Collections_Generic_IEnumerable_T,
+    System_Collections_IEnumerator,
+    System_Collections_Generic_IEnumerator_T,
+    System_Collections_Generic_IList_T,
+    System_Collections_Generic_IReadOnlyList_T,
+
 
     NextAvailable,
     LastCorType = Location,

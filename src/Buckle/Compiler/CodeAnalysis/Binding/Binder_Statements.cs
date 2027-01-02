@@ -517,7 +517,7 @@ internal partial class Binder {
         TypeSymbol type,
         BelteDiagnosticQueue diagnostics,
         out TypeWithAnnotations inferredType) {
-        var iEnumerableT = compilation.GetWellKnownType(WellKnownType.System_Collections_Generic_IEnumerable_T);
+        var iEnumerableT = compilation.GetSpecialType(SpecialType.System_Collections_Generic_IEnumerable_T);
 
         if (!iEnumerableT.IsErrorType()) {
             var implementedIEnumerable = GetIEnumerableOfT(type, compilation, out var foundMultiple);
@@ -525,7 +525,7 @@ internal partial class Binder {
             if ((implementedIEnumerable is null) || !IsAccessible(implementedIEnumerable)) {
                 implementedIEnumerable = null;
 
-                var implementedNonGeneric = compilation.GetWellKnownType(WellKnownType.System_Collections_IEnumerable);
+                var implementedNonGeneric = compilation.GetSpecialType(SpecialType.System_Collections_IEnumerable);
 
                 if (implementedNonGeneric is not null &&
                     conversions.HasImplicitReferenceConversion(type, implementedNonGeneric)) {
@@ -594,7 +594,7 @@ internal partial class Binder {
     }
 
     private static bool IsIEnumerableT(TypeSymbol type, Compilation compilation) {
-        return type.Equals(compilation.GetWellKnownType(WellKnownType.System_Collections_Generic_IEnumerable_T));
+        return type.Equals(compilation.GetSpecialType(SpecialType.System_Collections_Generic_IEnumerable_T));
     }
 
     private protected bool BindNullBindingSource(

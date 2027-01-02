@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Buckle.Utilities;
 using Microsoft.CodeAnalysis.PooledObjects;
 
 namespace Buckle.CodeAnalysis.Symbols;
@@ -155,8 +157,22 @@ internal class TemplateMap {
         if (element.IsSameAs(oldElement))
             return previous;
 
-        if (previous.isSZArray)
-            return ArrayTypeSymbol.CreateSZArray(element, previous.baseType);
+        if (previous.isSZArray) {
+            var interfaces = previous.Interfaces();
+            Debug.Assert(0 <= interfaces.Length && interfaces.Length <= 2);
+
+            if (interfaces.Length == 1) {
+                Debug.Assert(interfaces[0] is not null);
+                interfaces = [SubstituteNamedType(interfaces[0])];
+            } else if (interfaces.Length == 2) {
+                Debug.Assert(interfaces[0] is not null);
+                interfaces = [SubstituteNamedType(interfaces[0]), SubstituteNamedType(interfaces[1])];
+            } else if (interfaces.Length != 0) {
+                throw ExceptionUtilities.Unreachable();
+            }
+
+            return ArrayTypeSymbol.CreateSZArray(element, previous.baseType, interfaces);
+        }
 
         return ArrayTypeSymbol.CreateMDArray(
             element,

@@ -161,7 +161,7 @@ internal sealed class PEAssemblySymbol : MetadataOrSourceAssemblySymbol {
         if (assembly.location is { } location) {
             var assemblyPath = Path.GetFullPath(Path.GetDirectoryName(location))
                 .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-            var currentPath = Path.GetFullPath(AppContext.BaseDirectory)
+            var currentPath = Path.GetFullPath(Compiler.GetCompilerBaseDirectory())
                 .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
             if (string.Equals(assemblyPath, currentPath, StringComparison.OrdinalIgnoreCase))

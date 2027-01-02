@@ -4,12 +4,15 @@ namespace Buckle.CodeAnalysis.Symbols;
 
 internal abstract partial class ArrayTypeSymbol {
     private sealed class SZArray : ArrayTypeSymbol {
-        // TODO interfaces: eventually we will want to put things like IEnumerable here if building with .NET references
-#pragma warning disable CS0649
         private readonly ImmutableArray<NamedTypeSymbol> _interfaces;
-#pragma warning restore CS0649
 
-        internal SZArray(TypeWithAnnotations elementType, NamedTypeSymbol array) : base(elementType, array) { }
+        internal SZArray(
+            TypeWithAnnotations elementType,
+            NamedTypeSymbol array,
+            ImmutableArray<NamedTypeSymbol> constructedInterfaces)
+            : base(elementType, array) {
+            _interfaces = constructedInterfaces;
+        }
 
         internal override int rank => 1;
 
@@ -18,7 +21,12 @@ internal abstract partial class ArrayTypeSymbol {
         internal override bool hasDefaultSizesAndLowerBounds => true;
 
         private protected override ArrayTypeSymbol WithElementTypeCore(TypeWithAnnotations newElementType) {
-            return new SZArray(newElementType, baseType);
+            var newInterfaces = _interfaces.SelectAsArray(
+                (i, t) => i.originalDefinition.Construct([new TypeOrConstant(t)]),
+                newElementType.type
+            );
+
+            return new SZArray(newElementType, baseType, newInterfaces);
         }
 
         internal override ImmutableArray<NamedTypeSymbol> Interfaces(ConsList<TypeSymbol> basesBeingResolved = null) {

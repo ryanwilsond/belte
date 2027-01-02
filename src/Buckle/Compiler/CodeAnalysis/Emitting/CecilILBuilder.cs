@@ -274,11 +274,29 @@ internal sealed partial class CecilILBuilder : ILBuilder {
             endChar = t.GetLine(startLine + lineOffset).length;
         }
 
+        int adjustedStartLine, adjustedEndLine, adjustedStartChar, adjustedEndChar;
+
+        if (startLine == HiddenLine && endLine == HiddenLine) {
+            Debug.Assert(startChar == 0);
+            Debug.Assert(endChar == 0);
+            adjustedStartLine = startLine;
+            adjustedEndLine = endLine;
+            adjustedStartChar = startChar;
+            adjustedEndChar = endChar;
+        } else {
+            adjustedStartLine = startLine + 1 + lineOffset;
+            adjustedEndLine = endLine + 1 + lineOffset;
+            adjustedStartChar = startChar + 1;
+            adjustedEndChar = endChar + 1;
+        }
+
+        Debug.Assert(adjustedStartLine <= HiddenLine);
+
         var sequencePoint = new SequencePoint(instruction, document) {
-            StartLine = startLine + 1 + lineOffset,
-            EndLine = endLine + 1 + lineOffset,
-            StartColumn = startChar + 1,
-            EndColumn = endChar + 1,
+            StartLine = adjustedStartLine,
+            EndLine = adjustedEndLine,
+            StartColumn = adjustedStartChar,
+            EndColumn = adjustedEndChar,
         };
 
         iLProcessor.Body.Method.DebugInformation.SequencePoints.Add(sequencePoint);

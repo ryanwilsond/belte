@@ -23,10 +23,6 @@ internal enum WellKnownType : byte {
     Belte_ValueTuple_TRest,
 
     System_Exception,
-    System_Collections_IEnumerable,
-    System_Collections_Generic_IEnumerable_T,
-    System_Collections_IEnumerator,
-    System_Collections_Generic_IEnumerator_T,
     System_Attribute,
     System_AttributeUsageAttribute,
     System_String,

@@ -4501,7 +4501,7 @@ public sealed class IssueTests {
         ";
 
         AssertValue(text, 10, evaluator: false, executor: true,
-            references: [Path.Join(AppContext.BaseDirectory, "Compiler.dll")]
+            references: [Path.Join(Compiler.GetCompilerBaseDirectory(), "Compiler.dll")]
         );
     }
 
@@ -5450,5 +5450,140 @@ public sealed class IssueTests {
         var diagnostics = @"";
 
         AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void Buffer_ConvertsToIEnumerable() {
+        var text = @"
+            Buffer<uint8> a = { 1, 2, 3 };
+            System.Collections.Generic.IEnumerable<uint8> b = a;
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void Buffer_DoesntAllowCovariance() {
+        var text = @"
+            Buffer<uint8> a = { 1, 2, 3 };
+            Buffer<char> b = [a];
+        ";
+
+        var diagnostics = @"
+            cannot convert from type 'Buffer<uint8!>!' to 'Buffer<char!>!'
+        ";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void Char_DoesntImplicitConvertFromNumerics() {
+        var text = @"
+            uint8 a = 10;
+            char b = [a];
+        ";
+
+        var diagnostics = @"
+            cannot convert from type 'uint8!' to 'char!' implicitly; an explicit conversion exists (are you missing a cast?)
+        ";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void Char_AllowsComparison() {
+        var text = @"
+            char a = 'a';
+            char b = 'b';
+            return a < b;
+        ";
+
+        AssertValue(text, true);
+    }
+
+    [Fact]
+    public void DiagnosticPass_AnalyzesConstructorArgumentUsage() {
+        var text = @"
+            public class A {
+                public int a = 0;
+            }
+
+            public class B {
+                public constructor(A _) { }
+            }
+
+            final a = new A();
+            const b = new B(a);
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer, minimumSeverity: DiagnosticSeverity.Warning);
+    }
+
+    [Fact]
+    public void ForEach_RangeAllowsNullTypes() {
+        var text = @"
+            Buffer<uint8> a = { };
+
+            for (i in 0..<a.Length) ;
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void ObjectCreation_RearrangesConstructorArguments() {
+        var text = @"
+            public class A {
+                public int r = 0;
+
+                public constructor(int a, int b) {
+                    r = a - b;
+                }
+            }
+
+            var a = new A(b: 1, a: 10);
+            return a.r;
+        ";
+
+        AssertValue(text, 9);
+    }
+
+    // ! TODO This test should be wrong once we add `out const a` and `out final a`
+    [Fact]
+    public void DiagnosticPass_DoesntWarnOnOutVariables() {
+        var text = @"
+            void C() {
+                M(out var a);
+            }
+
+            void M(out int a) {
+                a = 10;
+            }
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer, minimumSeverity: DiagnosticSeverity.Warning);
+    }
+
+    [Fact]
+    public void DiagnosticPass_DoesntWarnOnCatchVariables() {
+        var text = @"
+            void C() {
+                try {
+                } catch (System.Exception e) {
+                }
+            }
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer, minimumSeverity: DiagnosticSeverity.Warning);
     }
 }

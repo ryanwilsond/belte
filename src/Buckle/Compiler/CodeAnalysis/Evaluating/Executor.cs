@@ -215,8 +215,9 @@ internal sealed partial class Executor : ModuleBuilder {
 
         System.Runtime.Loader.AssemblyLoadContext.Default.Resolving += (context, assemblyName) => {
             var path = Path.Combine(
-                AppContext.BaseDirectory,
-                assemblyName.Name + ".dll");
+                Compiler.GetCompilerBaseDirectory(),
+                assemblyName.Name + ".dll"
+            );
 
             return File.Exists(path)
                 ? context.LoadFromAssemblyPath(path)

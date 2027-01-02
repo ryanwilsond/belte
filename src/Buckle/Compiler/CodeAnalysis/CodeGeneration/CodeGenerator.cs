@@ -1323,7 +1323,7 @@ oneMoreTime:
 
                 var tree = statement.syntax.syntaxTree;
 
-                EmitSequencePoint(tree, new TextLocation(tree.text, spSpan, tree), _builder.instructionsEmitted);
+                EmitSequencePoint(tree, new TextLocation(tree.text, spSpan, tree), _builder.instructionsEmitted - 1);
             }
         }
 

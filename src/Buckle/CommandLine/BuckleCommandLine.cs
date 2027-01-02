@@ -1145,7 +1145,7 @@ public class {name} {{
 
     private static void ShowVersionDialog() {
         Console.WriteLine($"Version: Buckle {GetVersionString()}");
-        Console.WriteLine($"Installed Dir: {AppContext.BaseDirectory}");
+        Console.WriteLine($"Installed Dir: {Compiler.GetCompilerBaseDirectory()}");
     }
 
     private static string GetVersionString() {

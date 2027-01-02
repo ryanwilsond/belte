@@ -5468,7 +5468,7 @@ public sealed class DiagnosticTests {
         ";
 
         AssertDiagnostics(text, diagnostics, _writer,
-            references: [Path.Join(AppContext.BaseDirectory, "Compiler.dll")]
+            references: [Path.Join(Compiler.GetCompilerBaseDirectory(), "Compiler.dll")]
         );
     }
 

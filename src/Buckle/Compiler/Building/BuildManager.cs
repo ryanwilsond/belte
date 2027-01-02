@@ -80,7 +80,7 @@ public sealed class BuildManager {
 
         var copiedCorePath = Path.Join(cacheDirectoryToCreate, "Belte.Core.dll");
 
-        File.Copy(Path.Join(AppContext.BaseDirectory, "Belte.Core.dll"), copiedCorePath);
+        File.Copy(Path.Join(Compiler.GetCompilerBaseDirectory(), "Belte.Core.dll"), copiedCorePath);
 
         var sizeInBytes = new FileInfo(outputFilename).Length + new FileInfo(copiedCorePath).Length;
 
@@ -202,7 +202,7 @@ public sealed class BuildManager {
         if (candidates.Count() == 1)
             return candidates.Single();
 
-        return Assembly.LoadFrom(Path.Join(AppContext.BaseDirectory, "Belte.Core.dll"));
+        return Assembly.LoadFrom(Path.Join(Compiler.GetCompilerBaseDirectory(), "Belte.Core.dll"));
     }
 
     private object FormatArguments(MethodInfo buildMethod) {

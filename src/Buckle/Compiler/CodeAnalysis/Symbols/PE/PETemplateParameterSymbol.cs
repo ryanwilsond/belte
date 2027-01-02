@@ -433,6 +433,6 @@ internal sealed class PETemplateParameterSymbol : TemplateParameterSymbol {
     }
 
     private NamedTypeSymbol GetDefaultBaseType() {
-        return containingAssembly.corLibrary.GetSpecialType(SpecialType.Object);
+        return containingAssembly.GetSpecialType(SpecialType.Object);
     }
 }
