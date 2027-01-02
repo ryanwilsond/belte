@@ -54,11 +54,22 @@ internal abstract partial class ArrayTypeSymbol : TypeSymbol {
     }
 
     internal static ArrayTypeSymbol CreateSZArray(TypeWithAnnotations elementType, NamedTypeSymbol array) {
-        return new SZArray(elementType, array);
+        return new SZArray(elementType, array, GetSZArrayInterfaces(elementType, array.containingAssembly));
+    }
+
+    internal static ArrayTypeSymbol CreateSZArray(
+        TypeWithAnnotations elementType,
+        NamedTypeSymbol array,
+        ImmutableArray<NamedTypeSymbol> constructedInterfaces) {
+        return new SZArray(elementType, array, constructedInterfaces);
     }
 
     internal static ArrayTypeSymbol CreateSZArray(AssemblySymbol declaringAssembly, TypeWithAnnotations elementType) {
-        return new SZArray(elementType, declaringAssembly.corLibrary.GetSpecialType(SpecialType.Array));
+        return new SZArray(
+            elementType,
+            declaringAssembly.corLibrary.GetSpecialType(SpecialType.Array),
+            GetSZArrayInterfaces(elementType, declaringAssembly)
+        );
     }
 
     internal static ArrayTypeSymbol FromFatArray(AssemblySymbol declaringAssembly, NamedTypeSymbol fatArray) {
@@ -69,9 +80,9 @@ internal abstract partial class ArrayTypeSymbol : TypeSymbol {
 
     public override TypeKind typeKind => TypeKind.Array;
 
-    public override SpecialType specialType => SpecialType.Array;
-
     public override bool isReferenceType => true;
+
+    public override SpecialType specialType => SpecialType.None;
 
     public override bool isValueType => false;
 
@@ -184,6 +195,31 @@ internal abstract partial class ArrayTypeSymbol : TypeSymbol {
 
     internal sealed override IEnumerable<(MethodSymbol Body, MethodSymbol Implemented)> SynthesizedInterfaceMethodImpls() {
         return SpecializedCollections.EmptyEnumerable<(MethodSymbol Body, MethodSymbol Implemented)>();
+    }
+
+    private static ImmutableArray<NamedTypeSymbol> GetSZArrayInterfaces(
+        TypeWithAnnotations elementType,
+        AssemblySymbol declaringAssembly) {
+        // TODO Array interfaces
+        // var constructedInterfaces = ArrayBuilder<NamedTypeSymbol>.GetInstance();
+
+        // var iListOfT = declaringAssembly.GetSpecialType(SpecialType.System_Collections_Generic_IList_T);
+
+        // if (!iListOfT.IsErrorType())
+        //     constructedInterfaces.Add(new ConstructedNamedTypeSymbol(iListOfT, [new TypeOrConstant(elementType)]));
+
+        // var iReadOnlyListOfT = declaringAssembly.GetSpecialType(
+        //     SpecialType.System_Collections_Generic_IReadOnlyList_T
+        // );
+
+        // if (!iReadOnlyListOfT.IsErrorType()) {
+        //     constructedInterfaces.Add(
+        //         new ConstructedNamedTypeSymbol(iReadOnlyListOfT, [new TypeOrConstant(elementType)])
+        //     );
+        // }
+
+        // return constructedInterfaces.ToImmutableAndFree();
+        return [];
     }
 
     internal override bool Equals(TypeSymbol other, TypeCompareKind compareKind) {

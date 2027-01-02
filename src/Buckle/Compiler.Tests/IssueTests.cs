@@ -4501,7 +4501,7 @@ public sealed class IssueTests {
         ";
 
         AssertValue(text, 10, evaluator: false, executor: true,
-            references: [Path.Join(AppContext.BaseDirectory, "Compiler.dll")]
+            references: [Path.Join(Compiler.GetCompilerBaseDirectory(), "Compiler.dll")]
         );
     }
 
@@ -4983,5 +4983,607 @@ public sealed class IssueTests {
         ";
 
         AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void Alias_AllowsMethod() {
+        var text = @"
+            using M = A.M;
+
+            public static class A {
+                public static void M() { }
+            }
+
+            M();
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void Alias_AllowsMethod2() {
+        var text = @"
+            using M = A.M;
+
+            public static class A {
+                public static void M() { }
+                public static void M(int a) { }
+            }
+
+            M();
+            M(2);
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void Alias_AllowsMethod3() {
+        var text = @"
+            global using M = A.M;
+
+            public static class A {
+                public static void M() { }
+                public static void M(int a) { }
+            }
+
+            M();
+            M(2);
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void Alias_AllowsMethodTemplate() {
+        var text = @"
+            using M = A.M<int>;
+
+            public class A {
+                public static void M<type T>() { }
+            }
+
+            M();
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void Alias_AllowsMethodTemplate2() {
+        var text = @"
+            using M = A.M;
+
+            public class A {
+                public static void M<type T>() { }
+            }
+
+            M<int>();
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void CatchBlock_CapturesException() {
+        var text = @"
+            int code = 0;
+
+            try {
+                throw new System.Exception(""7"");
+            } catch (System.Exception e) {
+                code = (int)e.Message;
+            }
+
+            return code;
+        ";
+
+        AssertValue(text, 7);
+    }
+
+    [Fact]
+    public void Interpolation_NotTreatedAsMultiline() {
+        var text = @"
+            var id = 10;
+            var a = f""{id} "";
+            return a;
+        ";
+
+        AssertValue(text, "10 ");
+    }
+
+    [Fact]
+    public void ForwardDirective_ForwardsClass() {
+        var text = @"
+            namespace A {
+                forward static B;
+
+                public static class B {
+                    public static void M() { }
+                }
+            }
+
+            namespace P {
+                using A;
+
+                public static class Program {
+                    public static void Main() {
+                        M();
+                    }
+                }
+            }
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void ForwardDirective_ForwardsNamespace() {
+        var text = @"
+            namespace A {
+                forward B;
+            }
+
+            namespace B {
+                public class C { }
+            }
+
+            namespace P {
+                using A;
+
+                public static class Program {
+                    public static void Main() {
+                        var a = new C();
+                    }
+                }
+            }
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void ForwardDirective_ForwardsAlias() {
+        var text = @"
+            namespace A {
+                forward D = C;
+
+                public class C { }
+            }
+
+            namespace P {
+                using A;
+
+                public static class Program {
+                    public static void Main() {
+                        var a = new D();
+                    }
+                }
+            }
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void ForwardDirective_PreventsCycleInGlobalUsing() {
+        var text = @"
+            global using A;
+
+            namespace A {
+                forward B;
+            }
+
+            namespace B { }
+
+            ;
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void NullAssert_SeesThroughTernary() {
+        var text = @"
+            int? a = 3;
+            int b = a is null ? 10 : Func(a);
+            return b;
+
+            int Func(int p) { return p; }
+        ";
+
+        AssertValue(text, 3);
+    }
+
+    [Fact]
+    public void HasConstraint_OrdinaryStaticMethod() {
+        var text = @"
+            class A {
+                public static int M<type $T>() where { T has static int M(); } {
+                    return T.M();
+                }
+            }
+            class H {
+                public static int M() {
+                    return 10;
+                }
+            }
+            return A.M<H>();
+        ";
+
+        AssertValue(text, 10);
+    }
+
+    [Fact]
+    public void HasConstraint_OrdinaryInstanceMethod() {
+        var text = @"
+            class A {
+                public static int M<type $T>(T p) where { T has int M(); T is notnull; } {
+                    return p.M();
+                }
+            }
+            class H {
+                public int M() {
+                    return 10;
+                }
+            }
+            return A.M<H>(new());
+        ";
+
+        AssertValue(text, 10);
+    }
+
+    [Fact]
+    public void HasConstraint_Constructor() {
+        var text = @"
+            class A {
+                public static T M<type $T>(int p) where { T has constructor(int a); T is notnull; } {
+                    return new T(p);
+                }
+            }
+            class H {
+                public const int p;
+                public constructor(int p) {
+                    this.p = p;
+                }
+            }
+            return A.M<H>(10).p;
+        ";
+
+        AssertValue(text, 10);
+    }
+
+    [Fact]
+    public void HasConstraint_Operator() {
+        var text = @"
+            class A {
+                public static T M<type $T>(T a, T b) where { T has static T operator+(T a, T b); T is notnull; } {
+                    return a + b;
+                }
+            }
+            class H {
+                public const int p;
+                public constructor(int p) {
+                    this.p = p;
+                }
+                public static H operator+(H left, H right) {
+                    return new (left.p + right.p);
+                }
+            }
+            return A.M<H>(new(10), new(15)).p;
+        ";
+
+        AssertValue(text, 25);
+    }
+
+    [Fact]
+    public void HasConstraint_Conversion() {
+        var text = @"
+            class A {
+                public static int M<type $T>(T p) where { T has static explicit operator int(T); T is notnull; } {
+                    return (int)p;
+                }
+            }
+            class H {
+                public static explicit operator int(H h) {
+                    return 10;
+                }
+            }
+            return A.M<H>(new());
+        ";
+
+        AssertValue(text, 10);
+    }
+
+    [Fact]
+    public void Insert_DuplicateLocalsErr() {
+        var text = @"
+            var a = 10;
+            $insert($codestr(""var a = 10;""));
+        ";
+
+        var diagnostics = @"
+            cannot declare a local with the name 'a' because that name is already used by a parameter in an enclosing scope
+        ";
+
+        AssertDiagnostics(text, diagnostics, _writer, checkLocations: false);
+    }
+
+    [Fact]
+    public void Forward_ErrorMethodDoesNotCrashDiagnosticPass() {
+        var text = @"
+            namespace C {
+                forward A = [B].C;
+            }
+
+            namespace P {
+                using C;
+
+                public static class Program {
+                    public static void Main() {
+                        A();
+                    }
+                }
+            }
+        ";
+
+        var diagnostics = @"
+            the type or namespace name 'B' could not be found
+        ";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void DiagnosticPass_WarnsToMakeLocalFinal() {
+        var text = @"
+            class A {
+                int a = 0;
+            }
+
+            void C() {
+                var [a] = new A();
+                M(a);
+            }
+
+            void M(A? a) {
+                _ = a;
+            }
+        ";
+
+        var diagnostics = @"
+            local 'a' could be marked 'final'
+        ";
+
+        AssertDiagnostics(text, diagnostics, _writer, minimumSeverity: DiagnosticSeverity.Warning);
+    }
+
+    [Fact]
+    public void DiagnosticPass_AllowsNonConstCallOnImmutableType() {
+        var text = @"
+            constexpr str = ""text"";
+            _ = str.StartsWith(""te"");
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void DiagnosticPass_AllowsNonConstCallOnImmutableType2() {
+        var text = @"
+            const str = ""text"";
+            _ = str.StartsWith(""te"");
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void DiagnosticPass_AllowsNonConstCallOnImmutableType3() {
+        var text = @"
+            constexpr str = ""text"";
+            M(str);
+
+            void M(string s) { }
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void DiagnosticPass_AllowsNonConstCallOnImmutableType4() {
+        var text = @"
+            const str = ""text"";
+            M(str);
+
+            void M(string s) { }
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void ConditionalCall_DoesntReportUseOfUnassignedTemp() {
+        var text = @"
+            public class A {
+                public int f = 0;
+
+                destructor() {}
+            }
+
+            public static class Program {
+                public static A? a;
+
+                public static void Main() {
+                    a = new();
+                    a?.Dispose();
+                }
+            }
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void Buffer_ConvertsToIEnumerable() {
+        var text = @"
+            Buffer<uint8> a = { 1, 2, 3 };
+            System.Collections.Generic.IEnumerable<uint8> b = a;
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void Buffer_DoesntAllowCovariance() {
+        var text = @"
+            Buffer<uint8> a = { 1, 2, 3 };
+            Buffer<char> b = [a];
+        ";
+
+        var diagnostics = @"
+            cannot convert from type 'Buffer<uint8!>!' to 'Buffer<char!>!'
+        ";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void Char_DoesntImplicitConvertFromNumerics() {
+        var text = @"
+            uint8 a = 10;
+            char b = [a];
+        ";
+
+        var diagnostics = @"
+            cannot convert from type 'uint8!' to 'char!' implicitly; an explicit conversion exists (are you missing a cast?)
+        ";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void Char_AllowsComparison() {
+        var text = @"
+            char a = 'a';
+            char b = 'b';
+            return a < b;
+        ";
+
+        AssertValue(text, true);
+    }
+
+    [Fact]
+    public void DiagnosticPass_AnalyzesConstructorArgumentUsage() {
+        var text = @"
+            public class A {
+                public int a = 0;
+            }
+
+            public class B {
+                public constructor(A _) { }
+            }
+
+            final a = new A();
+            const b = new B(a);
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer, minimumSeverity: DiagnosticSeverity.Warning);
+    }
+
+    [Fact]
+    public void ForEach_RangeAllowsNullTypes() {
+        var text = @"
+            Buffer<uint8> a = { };
+
+            for (i in 0..<a.Length) ;
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer);
+    }
+
+    [Fact]
+    public void ObjectCreation_RearrangesConstructorArguments() {
+        var text = @"
+            public class A {
+                public int r = 0;
+
+                public constructor(int a, int b) {
+                    r = a - b;
+                }
+            }
+
+            var a = new A(b: 1, a: 10);
+            return a.r;
+        ";
+
+        AssertValue(text, 9);
+    }
+
+    // ! TODO This test should be wrong once we add `out const a` and `out final a`
+    [Fact]
+    public void DiagnosticPass_DoesntWarnOnOutVariables() {
+        var text = @"
+            void C() {
+                M(out var a);
+            }
+
+            void M(out int a) {
+                a = 10;
+            }
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer, minimumSeverity: DiagnosticSeverity.Warning);
+    }
+
+    [Fact]
+    public void DiagnosticPass_DoesntWarnOnCatchVariables() {
+        var text = @"
+            void C() {
+                try {
+                } catch (System.Exception e) {
+                }
+            }
+        ";
+
+        var diagnostics = @"";
+
+        AssertDiagnostics(text, diagnostics, _writer, minimumSeverity: DiagnosticSeverity.Warning);
     }
 }

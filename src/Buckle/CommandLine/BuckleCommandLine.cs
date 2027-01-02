@@ -71,6 +71,7 @@ public static partial class BuckleCommandLine {
         new DiagnosticInfo(0612, "BU"),
         new DiagnosticInfo(0613, "BU"),
         new DiagnosticInfo(0615, "BU"),
+        new DiagnosticInfo(0706, "BU"),
     ];
 
     private static readonly DiagnosticInfo[] WarningLevel2 = [
@@ -124,18 +125,13 @@ public static partial class BuckleCommandLine {
             out var multipleExplains,
             out var sae,
             out var pendingReferenceCopies,
-            out var r2r
+            out var r2r,
+            out var noSubmissions
         );
 
         var compiler = new Compiler(state) {
             me = processName
         };
-
-        var hasEarlyExitDialog = dialogs.machine ||
-                                 dialogs.version ||
-                                 dialogs.help ||
-                                 dialogs.error is not null ||
-                                 dialogs.clearCache;
 
         if (multipleExplains)
             ResolveDiagnostic(Belte.Diagnostics.Error.MultipleExplains(), processName, state);
@@ -143,7 +139,7 @@ public static partial class BuckleCommandLine {
         if (dialogs.clearSubmissions)
             ShowClearSubmissionsDialog();
 
-        if (hasEarlyExitDialog) {
+        if (HasEarlyExitDialog(dialogs)) {
             diagnostics.Clear();
             ShowDialogs(dialogs, multipleExplains, diagnostics);
             ResolveDiagnostics(diagnostics, processName, state);
@@ -160,7 +156,7 @@ public static partial class BuckleCommandLine {
             ResolveDiagnostics(diagnostics, processName, state);
 
             if (!state.noOut) {
-                using var repl = new BelteRepl(compiler, ResolveDiagnostics);
+                using var repl = new BelteRepl(compiler, ResolveDiagnostics, loadSubmissions: !noSubmissions);
                 repl.Run();
             }
 
@@ -930,6 +926,16 @@ public class {name} {{
         return SuccessExitCode;
     }
 
+    private static bool TryDeserializeJson<T>(string json, out T meta) {
+        try {
+            meta = JsonSerializer.Deserialize<T>(json);
+            return true;
+        } catch (JsonException) {
+            meta = default;
+            return false;
+        }
+    }
+
     private static void UpdateLastAccess(
         string cacheRoot,
         CacheIndex index,
@@ -942,7 +948,13 @@ public class {name} {{
         entry.lastAccess = newLastAccess;
 
         var json = File.ReadAllText(metaPath);
-        var meta = JsonSerializer.Deserialize<CacheMetadata>(json);
+
+        if (!TryDeserializeJson<CacheMetadata>(json, out var meta)) {
+            // TODO Consider some diagnostic here
+            Debug.Assert(false);
+            return;
+        }
+
         meta.lastAccess = newLastAccess;
         File.WriteAllText(metaPath, JsonSerializer.Serialize(meta));
 
@@ -980,8 +992,15 @@ public class {name} {{
     private static CacheIndex LoadOrBuildIndex(string cacheRoot) {
         var indexPath = Path.Combine(cacheRoot, "index.json");
 
-        if (File.Exists(indexPath))
-            return JsonSerializer.Deserialize<CacheIndex>(File.ReadAllText(indexPath));
+        if (File.Exists(indexPath)) {
+            if (!TryDeserializeJson<CacheIndex>(File.ReadAllText(indexPath), out var meta)) {
+                // TODO Consider some diagnostic here
+                Debug.Assert(false);
+                return null;
+            }
+
+            return meta;
+        }
 
         var index = new CacheIndex();
 
@@ -991,20 +1010,18 @@ public class {name} {{
             if (!File.Exists(metaPath))
                 continue;
 
-            try {
-                var meta = JsonSerializer.Deserialize<CacheMetadata>(File.ReadAllText(metaPath));
-
-                var entry = new CacheIndexEntry {
-                    path = dir,
-                    lastAccess = meta.lastAccess,
-                    sizeBytes = meta.sizeBytes
-                };
-
-                index.entries[dir] = entry;
-                index.totalSizeBytes += meta.sizeBytes;
-            } catch {
+            if (!TryDeserializeJson<CacheMetadata>(File.ReadAllText(metaPath), out var meta))
                 // ignore corrupt entries
-            }
+                continue;
+
+            var entry = new CacheIndexEntry {
+                path = dir,
+                lastAccess = meta.lastAccess,
+                sizeBytes = meta.sizeBytes
+            };
+
+            index.entries[dir] = entry;
+            index.totalSizeBytes += meta.sizeBytes;
         }
 
         BuildManager.SaveIndex(cacheRoot, index);
@@ -1056,6 +1073,9 @@ public class {name} {{
         if (dialogs.error is not null && !multipleExplains)
             ShowErrorHelp(dialogs.error, diagnostics);
 
+        if (dialogs.cacheInfo)
+            ShowCacheInfoDialog();
+
         if (dialogs.clearCache)
             ShowClearCacheDialog();
     }
@@ -1079,13 +1099,28 @@ public class {name} {{
         return;
     }
 
+    private static void ShowCacheInfoDialog() {
+        var cacheRoot = GetBuildDirectory();
+        var indexPath = Path.Combine(cacheRoot, "index.json");
+
+        var entryCount = 0;
+        long byteCount = 0;
+
+        if (File.Exists(indexPath) && TryDeserializeJson<CacheIndex>(File.ReadAllText(indexPath), out var meta)) {
+            entryCount = meta.entries.Count;
+            byteCount = meta.totalSizeBytes;
+        }
+
+        Console.WriteLine($"Build cache info: {entryCount} entries, {byteCount} bytes");
+    }
+
     private static void ShowClearCacheDialog() {
         var cacheRoot = GetBuildDirectory();
         var indexPath = Path.Combine(cacheRoot, "index.json");
         long? size = null;
 
-        if (File.Exists(indexPath))
-            size = JsonSerializer.Deserialize<CacheIndex>(File.ReadAllText(indexPath)).totalSizeBytes;
+        if (File.Exists(indexPath) && TryDeserializeJson<CacheIndex>(File.ReadAllText(indexPath), out var meta))
+            size = meta.totalSizeBytes;
 
         Directory.Delete(cacheRoot, recursive: true);
 
@@ -1110,7 +1145,7 @@ public class {name} {{
 
     private static void ShowVersionDialog() {
         Console.WriteLine($"Version: Buckle {GetVersionString()}");
-        Console.WriteLine($"Installed Dir: {AppContext.BaseDirectory}");
+        Console.WriteLine($"Installed Dir: {Compiler.GetCompilerBaseDirectory()}");
     }
 
     private static string GetVersionString() {
@@ -1149,7 +1184,7 @@ public class {name} {{
         ignoreDiagnostic |= WarningExcluded(info, diagnosticOptions.excludeWarnings);
 
         if (!ignoreDiagnostic) {
-            if (info.module != "BU" || diagnostic is not BelteDiagnostic belteDiagnostic) {
+            if ((info.module is not null && info.module != "BU") || diagnostic is not BelteDiagnostic belteDiagnostic) {
                 Console.Write($"{me}: ");
                 DiagnosticFormatter.PrettyPrint(diagnostic, textColor);
             } else {
@@ -1169,12 +1204,12 @@ public class {name} {{
     }
 
     private static bool CheckWarningLevel(DiagnosticInfo info, int warningLevel) {
-        if (info.severity != DiagnosticSeverity.Warning)
+        if (info.severity != DiagnosticSeverity.Warning || info.code is null)
             return false;
 
         if (warningLevel == 0)
             return true;
-        else if (warningLevel == 1)
+        if (warningLevel == 1)
             return !WarningInWarningList(WarningLevel1, info);
         else if (warningLevel == 2)
             return !(WarningInWarningList(WarningLevel2, info) || WarningInWarningList(WarningLevel1, info));
@@ -1478,7 +1513,8 @@ public class {name} {{
         out bool multipleExplains,
         out bool saExit,
         out string[] pendingReferenceCopies,
-        out bool r2r) {
+        out bool r2r,
+        out bool noSubmissions) {
         var state = new CompilerState();
         var tasks = new List<FileState>();
         var references = new List<string>();
@@ -1512,6 +1548,7 @@ public class {name} {{
             version = false,
             clearSubmissions = false,
             clearCache = false,
+            cacheInfo = false,
             error = null,
             startStop = false,
         };
@@ -1542,6 +1579,7 @@ public class {name} {{
         state.includeSynthesizedCodeFile = false;
 
         var r2rl = false;
+        var noSubmissionsL = false;
 
         void DecodeSimpleOption(string arg) {
             switch (arg) {
@@ -1608,8 +1646,14 @@ public class {name} {{
                 case "--clearsubmissions":
                     tempDialogs.clearSubmissions = true;
                     break;
+                case "--nosubmissions":
+                    noSubmissionsL = true;
+                    break;
                 case "--clearcache":
                     tempDialogs.clearCache = true;
+                    break;
+                case "--cacheinfo":
+                    tempDialogs.cacheInfo = true;
                     break;
                 case "--noout":
                     state.noOut = true;
@@ -1913,6 +1957,7 @@ public class {name} {{
         }
 
         r2r = r2rl;
+        noSubmissions = noSubmissionsL;
         saExit = sae;
 
         if (sae) {
@@ -1936,7 +1981,7 @@ public class {name} {{
         dialogs = tempDialogs;
         diagnostics.PushRange(diagnosticsCL);
 
-        if (dialogs.machine || dialogs.help || dialogs.version || dialogs.error is not null || dialogs.clearCache)
+        if (HasEarlyExitDialog(dialogs))
             return state;
 
         state.tasks = tasks.ToArray();
@@ -2034,6 +2079,15 @@ public class {name} {{
         ResolveOutputFileNames(state.tasks, state.finishStage, specifyOut ? state.outputFilename : null);
 
         return state;
+    }
+
+    private static bool HasEarlyExitDialog(ShowDialogs dialogs) {
+        return dialogs.machine ||
+               dialogs.version ||
+               dialogs.help ||
+               dialogs.error is not null ||
+               dialogs.clearCache ||
+               dialogs.cacheInfo;
     }
 
     private static void AddDefaultExcludeWarningsAsErrors(

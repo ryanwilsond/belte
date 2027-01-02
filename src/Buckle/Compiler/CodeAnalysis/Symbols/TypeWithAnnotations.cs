@@ -84,9 +84,9 @@ internal sealed partial class TypeWithAnnotations {
             );
         }
 
-        if ((object)newType == (TemplateParameterSymbol)typeSymbol)
+        if ((object)newType == typeSymbol.CastToTemplateParameter())
             return new TypeOrConstant(this, newTypeOrConstant.isTemplateSpecializedType);
-        else if ((object)this == (TemplateParameterSymbol)typeSymbol)
+        else if ((object)this == typeSymbol.CastToTemplateParameter())
             return new TypeOrConstant(newType, newTypeOrConstant.isTemplateSpecializedType);
 
         return new TypeOrConstant(

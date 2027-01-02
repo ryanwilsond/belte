@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Threading;
 using Buckle.CodeAnalysis.Binding;
 using Buckle.CodeAnalysis.Syntax;
@@ -17,6 +18,7 @@ internal sealed class LocalFunctionSymbol : SourceMethodSymbol {
 
     private ImmutableArray<ExpressionSyntax> _unboundConstraints;
     private ImmutableArray<ImmutableArray<TypeWithAnnotations>> _lazyTypeParameterConstraintTypes;
+    private ImmutableArray<ImmutableArray<MethodSymbol>> _lazyTypeParameterConstraintMethods;
     private ImmutableArray<TypeParameterConstraintKinds> _lazyTypeParameterConstraintKinds;
     private ImmutableArray<BoundExpression> _lazyTemplateConstraints;
     private ImmutableArray<ParameterSymbol> _lazyParameters;
@@ -119,6 +121,8 @@ internal sealed class LocalFunctionSymbol : SourceMethodSymbol {
 
     internal override ImmutableArray<ImmutableArray<TypeWithAnnotations>> GetTypeParameterConstraintTypes() {
         if (_lazyTypeParameterConstraintTypes.IsDefault) {
+            Debug.Assert(_lazyTypeParameterConstraintMethods.IsDefault);
+
             GetTypeParameterConstraintKinds();
 
             var syntax = this.syntax;
@@ -136,6 +140,9 @@ internal sealed class LocalFunctionSymbol : SourceMethodSymbol {
                 if (_lazyTypeParameterConstraintTypes.IsDefault) {
                     _declarationDiagnostics.PushRange(diagnostics);
                     _lazyTypeParameterConstraintTypes = allConstraints.SelectAsArray(clause => clause.constraintTypes);
+                    _lazyTypeParameterConstraintMethods = allConstraints.SelectAsArray(
+                        clause => clause.constraintMethods
+                    );
                 }
             }
 
@@ -155,6 +162,11 @@ internal sealed class LocalFunctionSymbol : SourceMethodSymbol {
         }
 
         return _lazyTypeParameterConstraintTypes;
+    }
+
+    internal override ImmutableArray<ImmutableArray<MethodSymbol>> GetTypeParameterConstraintMethods() {
+        _ = GetTypeParameterConstraintTypes();
+        return _lazyTypeParameterConstraintMethods;
     }
 
     internal override ImmutableArray<TypeParameterConstraintKinds> GetTypeParameterConstraintKinds() {

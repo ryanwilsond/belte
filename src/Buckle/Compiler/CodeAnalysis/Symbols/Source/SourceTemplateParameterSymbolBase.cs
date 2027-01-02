@@ -109,6 +109,12 @@ internal abstract class SourceTemplateParameterSymbolBase : TemplateParameterSym
         return (bounds is not null) ? bounds.constraintTypes : [];
     }
 
+    internal sealed override ImmutableArray<MethodSymbol> GetConstraintMethods(
+        ConsList<TemplateParameterSymbol> inProgress) {
+        var bounds = GetBounds(inProgress);
+        return (bounds is not null) ? bounds.methods : [];
+    }
+
     internal sealed override void EnsureConstraintsAreResolved() {
         if (!_lazyBounds.IsSet())
             EnsureConstraintsAreResolved(_containerTemplateParameters);
@@ -127,6 +133,7 @@ internal abstract class SourceTemplateParameterSymbolBase : TemplateParameterSym
                 case CompletionParts.TemplateParameterConstraints:
                     _ = underlyingType;
                     _ = constraintTypes;
+                    _ = constraintMethods;
                     break;
                 case CompletionParts.StartDefaultSyntaxValue:
                     _ = defaultValue;

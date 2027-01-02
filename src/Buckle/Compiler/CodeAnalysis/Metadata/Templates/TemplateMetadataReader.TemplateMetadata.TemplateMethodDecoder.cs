@@ -106,6 +106,13 @@ internal sealed partial class TemplateMetadataReader {
                 }
             }
 
+            internal CallingConvention GetCallingConvention() {
+                lock (_metadata) lock (_reader) {
+                    _reader.BaseStream.Seek(_offsetAfterName + 12, SeekOrigin.Begin);
+                    return (CallingConvention)_reader.ReadByte();
+                }
+            }
+
             internal TypeSymbol GetReturnType() {
                 if (_returnType is not null)
                     return _returnType;
@@ -213,8 +220,8 @@ internal sealed partial class TemplateMetadataReader {
                     return;
 
                 lock (_metadata) lock (this) lock (_reader) {
-                    var position = _reader.BaseStream.Seek(_offsetAfterName + 12, SeekOrigin.Begin);
-                    Debug.Assert(_reader.BaseStream.Position == position && position == _offsetAfterName + 12);
+                    var position = _reader.BaseStream.Seek(_offsetAfterName + 13, SeekOrigin.Begin);
+                    Debug.Assert(_reader.BaseStream.Position == position && position == _offsetAfterName + 13);
 
                     var count = _reader.ReadUInt16();
                     Debug.Assert(count == _methodEntry.arity);
@@ -242,6 +249,12 @@ internal sealed partial class TemplateMetadataReader {
                             constraintTypes[j] = ReadTypeSymbol(kind, _reader);
                         }
 
+                        var constraintMethodCount = _reader.ReadUInt16();
+                        var constraintMethods = new uint[constraintMethodCount];
+
+                        for (var j = 0; j < constraintMethodCount; j++)
+                            constraintMethods[j] = _reader.ReadUInt32();
+
                         _templateParameters[i] = new TemplateParameterInfo(
                             name,
                             attributes,
@@ -249,7 +262,8 @@ internal sealed partial class TemplateMetadataReader {
                             underlyingType,
                             defaultValue,
                             customAttributes,
-                            constraintTypes
+                            constraintTypes,
+                            constraintMethods
                         );
                     }
 

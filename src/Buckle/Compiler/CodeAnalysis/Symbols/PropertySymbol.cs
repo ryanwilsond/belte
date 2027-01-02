@@ -181,4 +181,8 @@ internal abstract class PropertySymbol : Symbol, IPropertySymbol {
     }
 
     ITypeSymbol IPropertySymbol.type => type;
+
+    IMethodSymbol IPropertySymbol.getMethod => getMethod;
+
+    IMethodSymbol IPropertySymbol.setMethod => setMethod;
 }

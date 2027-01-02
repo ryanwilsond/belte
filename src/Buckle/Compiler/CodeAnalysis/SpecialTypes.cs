@@ -35,6 +35,14 @@ internal static class SpecialTypes {
         // Names as they would appear in .NET libraries
         { "System.Object", SpecialType.Object },
         { "System.Array", SpecialType.Array },
+        { "System.Enum", SpecialType.Enum },
+        { "System.ValueType", SpecialType.ValueType },
+        { "System.Collections.IEnumerable", SpecialType.System_Collections_IEnumerable},
+        { "System.Collections.Generic.IEnumerable`1", SpecialType.System_Collections_Generic_IEnumerable_T},
+        { "System.Collections.IEnumerator", SpecialType.System_Collections_IEnumerator},
+        { "System.Collections.Generic.IEnumerator`1", SpecialType.System_Collections_Generic_IEnumerator_T},
+        { "System.Collections.Generic.IList`1", SpecialType.System_Collections_Generic_IList_T },
+        { "System.Collections.Generic.IReadOnlyList`1", SpecialType.System_Collections_Generic_IReadOnlyList_T },
 
         // Names as they would appear in Belte.Core
         { "Object", SpecialType.Object },

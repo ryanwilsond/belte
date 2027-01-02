@@ -46,15 +46,15 @@ public partial interface IOperation {
             throw new InvalidOperationException();
         }
 
-        // public Reversed Reverse() => new Reversed(_operation);
+        public Reversed Reverse() => new Reversed(_operation);
 
-        // public IOperation Last() {
-        //     var enumerator = Reverse().GetEnumerator();
+        public IOperation Last() {
+            var enumerator = Reverse().GetEnumerator();
 
-        //     if (enumerator.MoveNext())
-        //         return enumerator.Current;
+            if (enumerator.MoveNext())
+                return enumerator.Current;
 
-        //     throw new InvalidOperationException();
-        // }
+            throw new InvalidOperationException();
+        }
     }
 }

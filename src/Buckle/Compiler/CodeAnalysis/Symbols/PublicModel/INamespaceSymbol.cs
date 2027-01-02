@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 
 namespace Buckle.CodeAnalysis.Symbols;
 
@@ -7,4 +8,6 @@ public interface INamespaceSymbol : INamespaceOrTypeSymbol {
     NamespaceKind namespaceKind { get; }
 
     Compilation containingCompilation { get; }
+
+    ImmutableArray<INamespaceSymbol> constituentNamespaces { get; }
 }

@@ -85,6 +85,8 @@ internal partial class Binder {
 
     internal virtual ImmutableArray<AliasAndUsingDirective> usingAliases => [];
 
+    internal virtual ImmutableArray<AliasAndForwardDirective> forwardedAliases => [];
+
     internal virtual ImmutableArray<LabelSymbol> labels => [];
 
     internal virtual ImmutableArray<TokenSymbol> tokens => [];
@@ -201,7 +203,7 @@ internal partial class Binder {
             AccessCheck.IsSymbolAccessible(symbol, within, throughType);
     }
 
-    private protected void MarkImportDirective(SyntaxReference directive) {
+    private protected virtual void MarkImportDirective(SyntaxReference directive) {
         if (directive is not null)
             compilation.MarkImportDirectiveAsUsed(directive);
     }
@@ -322,13 +324,20 @@ internal partial class Binder {
                 continue;
             }
 
-            var name = clause.extendsConstraint is not null
-                ? clause.extendsConstraint.name.identifier
-                : clause.implementsConstraint is not null
-                    ? clause.implementsConstraint.name.identifier
-                    : clause.isConstraint is not null
-                        ? clause.isConstraint.name.identifier
-                        : clause.hasConstraint.name.identifier;
+            SyntaxToken name;
+
+            if (clause.extendsConstraint is not null)
+                name = clause.extendsConstraint.name.identifier;
+            else if (clause.implementsConstraint is not null)
+                name = clause.implementsConstraint.name.identifier;
+            else if (clause.isConstraint is not null)
+                name = clause.isConstraint.name.identifier;
+            else if (clause.simpleHasConstraint is not null)
+                name = clause.simpleHasConstraint.name.identifier;
+            else if (clause.complexHasConstraint is not null)
+                name = clause.complexHasConstraint.name.identifier;
+            else
+                throw ExceptionUtilities.Unreachable();
 
             if (names.TryGetValue(name.valueText, out var ordinal)) {
                 if (syntaxNodes[ordinal] is null)
@@ -469,6 +478,7 @@ internal partial class Binder {
         BelteDiagnosticQueue diagnostics) {
         var constraints = TypeParameterConstraintKinds.None;
         var constraintTypes = ArrayBuilder<TypeWithAnnotations>.GetInstance();
+        var constraintMethods = ArrayBuilder<MethodSymbol>.GetInstance();
 
         for (int i = 0, n = constraintsSyntax.Count; i < n; i++) {
             var syntax = constraintsSyntax[i];
@@ -510,8 +520,8 @@ internal partial class Binder {
                     default:
                         throw ExceptionUtilities.UnexpectedValue(syntax.isConstraint.keyword.kind);
                 }
-            } else if (syntax.hasConstraint is not null) {
-                switch (syntax.hasConstraint.keyword.kind) {
+            } else if (syntax.simpleHasConstraint is not null) {
+                switch (syntax.simpleHasConstraint.keyword.kind) {
                     case SyntaxKind.DefaultKeyword:
                         if ((constraints & TypeParameterConstraintKinds.Default) == 0)
                             constraints |= TypeParameterConstraintKinds.Default;
@@ -529,15 +539,138 @@ internal partial class Binder {
                     default:
                         throw ExceptionUtilities.UnexpectedValue(syntax.isConstraint.keyword.kind);
                 }
+            } else if (syntax.complexHasConstraint is not null) {
+                if (!templateParameter.isCompileTimeType) {
+                    diagnostics.Push(Error.HasConstraintMustBeOnCompileTimeType(syntax.location));
+                    continue;
+                }
+
+                var method = BindHasConstraintMethod(
+                    templateParameter,
+                    syntax.complexHasConstraint.signature,
+                    diagnostics
+                );
+
+                constraintMethods.Add(method);
+            } else {
+                throw ExceptionUtilities.Unreachable();
             }
         }
 
-        return TypeParameterConstraintClause.Create(constraints, constraintTypes.ToImmutableAndFree());
+        return TypeParameterConstraintClause.Create(
+            constraints,
+            constraintTypes.ToImmutableAndFree(),
+            constraintMethods.ToImmutableAndFree()
+        );
+    }
+
+    private MethodSymbol BindHasConstraintMethod(
+        TemplateParameterSymbol templateParameter,
+        BaseMethodDeclarationSyntax syntax,
+        BelteDiagnosticQueue diagnostics) {
+        var namedProxy = new NamedTypeTemplateParameterProxy(templateParameter);
+
+        switch (syntax.kind) {
+            case SyntaxKind.MethodDeclaration: {
+                    var methodSyntax = (MethodDeclarationSyntax)syntax;
+
+                    var method = SourceOrdinaryMethodSymbol.CreateMethodSymbol(
+                        namedProxy,
+                        this,
+                        methodSyntax,
+                        diagnostics
+                    );
+
+                    // TODO Reverse and state clauses
+
+                    return method;
+                }
+            case SyntaxKind.ConstructorDeclaration: {
+                    var constructorSyntax = (ConstructorDeclarationSyntax)syntax;
+
+                    var constructor = SourceConstructorSymbol.CreateConstructorSymbol(
+                        namedProxy,
+                        constructorSyntax,
+                        diagnostics
+                    );
+
+                    return constructor;
+                }
+            case SyntaxKind.DestructorDeclaration: {
+                    var destructorSyntax = (DestructorDeclarationSyntax)syntax;
+
+                    var destructor = new SourceDestructorSymbol(namedProxy, destructorSyntax, diagnostics);
+
+                    return destructor;
+                }
+            case SyntaxKind.FinalizerDeclaration: {
+                    var finalizerSyntax = (FinalizerDeclarationSyntax)syntax;
+
+                    var finalizer = new SourceFinalizerSymbol(namedProxy, finalizerSyntax, diagnostics);
+
+                    return finalizer;
+                }
+            case SyntaxKind.OperatorDeclaration: {
+                    var operatorSyntax = (OperatorDeclarationSyntax)syntax;
+
+                    var method = SourceUserDefinedOperatorSymbol.CreateUserDefinedOperatorSymbol(
+                        namedProxy,
+                        this,
+                        operatorSyntax,
+                        diagnostics
+                    );
+
+                    return method;
+                }
+            case SyntaxKind.LiteralOperatorDeclaration: {
+                    var operatorSyntax = (LiteralOperatorDeclarationSyntax)syntax;
+
+                    var method = SourceUserDefinedLiteralOperatorSymbol.CreateUserDefinedLiteralOperatorSymbol(
+                        namedProxy,
+                        operatorSyntax,
+                        diagnostics
+                    );
+
+                    return method;
+                }
+            case SyntaxKind.ConversionDeclaration: {
+                    var conversionSyntax = (ConversionDeclarationSyntax)syntax;
+
+                    var method = SourceUserDefinedConversionSymbol.CreateUserDefinedConversionSymbol(
+                        namedProxy,
+                        this,
+                        conversionSyntax,
+                        diagnostics
+                    );
+
+                    return method;
+                }
+            default:
+                throw ExceptionUtilities.UnexpectedValue(syntax.kind);
+        }
     }
 
     #endregion
 
     #region Symbols
+
+    internal BoundExpression BindNamespaceOrTypeOrExpression(ExpressionSyntax node, BelteDiagnosticQueue diagnostics) {
+        if (SyntaxFacts.IsName(node.kind)) {
+            if (SyntaxFacts.IsNamespaceAliasQualifier(node))
+                return BindNamespaceAlias((IdentifierNameSyntax)node, diagnostics);
+            else if (SyntaxFacts.IsInNamespaceOrTypeContext(node))
+                return BindNamespaceOrType(node, diagnostics);
+        } else if (SyntaxFacts.IsGuaranteedType(node.kind)) {
+            return BindNamespaceOrType(node, diagnostics);
+        }
+
+        return BindExpressionInternal(node, diagnostics, SyntaxFacts.IsCalled(node), SyntaxFacts.IsIndexed(node));
+    }
+
+    internal BoundExpression BindNamespaceAlias(IdentifierNameSyntax node, BelteDiagnosticQueue diagnostics) {
+        var symbol = BindNamespaceAliasSymbol(node, diagnostics);
+        return CreateBoundNamespaceOrTypeExpression(node, symbol);
+    }
 
     internal BoundExpression BindNamespaceOrType(ExpressionSyntax node, BelteDiagnosticQueue diagnostics) {
         var symbol = BindNamespaceOrTypeOrAliasSymbol(node, diagnostics, null);
@@ -567,6 +700,50 @@ internal partial class Binder {
         ConsList<TypeSymbol> basesBeingResolved = null) {
         var result = BindNamespaceOrTypeOrAliasSymbol(syntax, diagnostics, basesBeingResolved);
         return UnwrapAlias(result, diagnostics, syntax, basesBeingResolved);
+    }
+
+    internal Symbol BindNamespaceOrTypeOrMethodSymbol(
+        ExpressionSyntax syntax,
+        BelteDiagnosticQueue diagnostics,
+        out ImmutableArray<TypeOrConstant> templateArguments,
+        ConsList<TypeSymbol> basesBeingResolved = null) {
+        var tempDiagnostics = BelteDiagnosticQueue.GetInstance();
+        var tentativeResult = BindNamespaceOrTypeSymbol(syntax, tempDiagnostics, basesBeingResolved);
+
+        if (!tentativeResult.namespaceOrTypeSymbol.IsErrorSymbol() || syntax is not QualifiedNameSyntax qualifiedName) {
+            diagnostics.PushRangeAndFree(tempDiagnostics);
+            templateArguments = default;
+            return tentativeResult.namespaceOrTypeSymbol;
+        }
+
+        var tempDiagnostics2 = BelteDiagnosticQueue.GetInstance();
+
+        var left = CreateBoundNamespaceOrTypeExpression(
+            syntax,
+            BindNamespaceOrTypeSymbol(qualifiedName.left, tempDiagnostics2, basesBeingResolved).namespaceOrTypeSymbol
+        );
+
+        var result = BindMemberAccessWithBoundLeft(
+            syntax,
+            left,
+            qualifiedName.right,
+            qualifiedName.period,
+            called: false,
+            indexed: false,
+            tempDiagnostics2
+        );
+
+        if (result is not BoundMethodGroup methodGroup) {
+            tempDiagnostics2.Free();
+            diagnostics.PushRangeAndFree(tempDiagnostics);
+            templateArguments = default;
+            return tentativeResult.namespaceOrTypeSymbol;
+        }
+
+        tempDiagnostics.Free();
+        diagnostics.PushRangeAndFree(tempDiagnostics2);
+        templateArguments = methodGroup.templateArguments;
+        return methodGroup.methods[0];
     }
 
     internal TypeWithAnnotations BindType(
@@ -803,14 +980,14 @@ internal partial class Binder {
 
                 return new TypeWithAnnotations(
                     new ExtendedErrorTypeSymbol(
-                        left,
+                        (NamespaceOrTypeSymbol)left,
                         LookupResultKind.NotATypeOrNamespace,
                         error
                     )
                 );
             }
 
-            return BindSimpleNamespaceOrTypeOrAliasSymbol(node.name, diagnostics, basesBeingResolved, left);
+            return BindSimpleNamespaceOrTypeOrAliasSymbol(node.name, diagnostics, basesBeingResolved, (NamespaceOrTypeSymbol)left);
         }
     }
 
@@ -1199,7 +1376,7 @@ internal partial class Binder {
 
         // Prefer user-defined symbols over special types EXCEPT during template binding
         // ? The only reason we make this exception is to prevent infinite loops in binding
-        if (node.parent.parent.kind != SyntaxKind.TemplateParameterList) {
+        if (node.parent?.parent is null || node.parent.parent.kind != SyntaxKind.TemplateParameterList) {
             LookupSymbolsSimpleName(result, qualifier, name, 0, basesBeingResolved, options, node.location, true);
             performedLookup = true;
         }
@@ -3467,8 +3644,31 @@ internal partial class Binder {
         ExpressionSyntax whenFalse,
         BelteDiagnosticQueue diagnostics) {
         var condition = BindBooleanExpression(node.left, diagnostics);
+
+        if (ConditionGuaranteesNullIsCaptured(condition, true, out var consequenceSymbols)) {
+            foreach (var symbol in consequenceSymbols)
+                AddNullAssertFact(symbol);
+        }
+
         var trueExpr = BindValue(whenTrue, diagnostics, BindValueKind.RValue);
+
+        if (!consequenceSymbols.IsDefault) {
+            foreach (var symbol in consequenceSymbols)
+                RemoveNullAssertFact(symbol);
+        }
+
+        if (ConditionGuaranteesNullIsCaptured(condition, false, out var alternativeSymbols)) {
+            foreach (var symbol in alternativeSymbols)
+                AddNullAssertFact(symbol);
+        }
+
         var falseExpr = BindValue(whenFalse, diagnostics, BindValueKind.RValue);
+
+        if (!alternativeSymbols.IsDefault) {
+            foreach (var symbol in alternativeSymbols)
+                RemoveNullAssertFact(symbol);
+        }
+
         ConstantValue constantValue = null;
         var bestType = BestTypeInferrer.InferBestTypeForConditionalOperator(
             trueExpr,
@@ -5844,6 +6044,7 @@ internal partial class Binder {
 
     private protected void LookupSymbolInAliases(
         ImmutableDictionary<string, AliasAndUsingDirective> usingAliases,
+        ImmutableDictionary<string, AliasAndForwardDirective> forwardedAliases,
         Binder originalBinder,
         LookupResult result,
         string name,
@@ -5867,7 +6068,24 @@ internal partial class Binder {
                 MarkImportDirective(alias.usingDirectiveReference);
 
             result.MergeEqual(res);
-        }
+        } else
+            // TODO Prefer usings over forwards?
+            if (forwardedAliases.TryGetValue(name, out var forward)) {
+                var res = originalBinder.CheckViability(
+                    forward.alias,
+                    arity,
+                    options,
+                    null,
+                    diagnose,
+                    errorLocation,
+                    basesBeingResolved
+                );
+
+                if (res.kind == LookupResultKind.Viable)
+                    MarkImportDirective(forward.forwardDirectiveReference);
+
+                result.MergeEqual(res);
+            }
     }
 
     private protected bool IsUsingAlias(ImmutableDictionary<string, AliasAndUsingDirective> usingAliases, string name) {
@@ -5879,12 +6097,38 @@ internal partial class Binder {
         return false;
     }
 
+    private protected bool IsForwardedAlias(
+        ImmutableDictionary<string, AliasAndForwardDirective> forwardedAliases,
+        string name) {
+        if (forwardedAliases.TryGetValue(name, out var node)) {
+            MarkImportDirective(node.forwardDirectiveReference);
+            return true;
+        }
+
+        return false;
+    }
+
     private protected void AddLookupSymbolsInfoInAliases(
         ImmutableDictionary<string, AliasAndUsingDirective> usingAliases,
+        ImmutableDictionary<string, AliasAndForwardDirective> forwardedAliases,
         LookupSymbolsInfo result,
         LookupOptions options,
         Binder originalBinder) {
         foreach (var pair in usingAliases) {
+            var aliasSymbol = pair.Value.alias;
+            var targetSymbol = aliasSymbol.GetAliasTarget(basesBeingResolved: null);
+
+            if (originalBinder.CanAddLookupSymbolInfo(
+                targetSymbol,
+                options,
+                result,
+                accessThroughType: null,
+                aliasSymbol: aliasSymbol)) {
+                result.AddSymbol(aliasSymbol, aliasSymbol.name, 0);
+            }
+        }
+
+        foreach (var pair in forwardedAliases) {
             var aliasSymbol = pair.Value.alias;
             var targetSymbol = aliasSymbol.GetAliasTarget(basesBeingResolved: null);
 
@@ -6328,6 +6572,9 @@ internal partial class Binder {
         if ((options & LookupOptions.NamespacesOrTypesOnly) != 0)
             return;
 
+        // TODO This current approach prioritizes "normal" virtual lookup for template parameters
+        // and only goes to the methods if it fails
+        // maybe instead just do one lookup?
         LookupMembersInClass(
             current,
             templateParameter.effectiveBaseClass,
@@ -6339,6 +6586,24 @@ internal partial class Binder {
             errorLocation,
             diagnose
         );
+
+        if (!current.isMultiViable &&
+            templateParameter.isCompileTimeType &&
+            templateParameter.constraintMethods.Length > 0) {
+            current.Clear();
+
+            LookupMembersInClass(
+                current,
+                templateParameter,
+                name,
+                arity,
+                basesBeingResolved,
+                options,
+                originalBinder,
+                errorLocation,
+                diagnose
+            );
+        }
     }
 
     private void LookupMembersInInterface(
@@ -6808,9 +7073,14 @@ symIsHidden:;
         TextLocation errorLocation,
         bool diagnose) {
         Binder binder = null;
+        // This currently works by doing a normal lookup if no negative priorities are seen
+        // If currently on a negative priority, keep searching outward to find higher numbers
+        // TODO Currently, this ignores positive priorities
+        // Probably keep it this way otherwise need to search every binder every lookup which is really bad for performance
+        int? lookupPriority = null;
 
-        for (var scope = this; scope is not null && !result.isMultiViable; scope = scope.next) {
-            if (binder is not null) {
+        for (var scope = this; scope is not null && (!result.isMultiViable || lookupPriority < 0); scope = scope.next) {
+            if (binder is not null && !result.isMultiViable) {
                 var tmp = LookupResult.GetInstance();
 
                 scope.LookupSymbolsInSingleBinder(
@@ -6827,8 +7097,10 @@ symIsHidden:;
                 result.MergeEqual(tmp);
                 tmp.Free();
             } else {
+                var tmp = LookupResult.GetInstance();
+
                 scope.LookupSymbolsInSingleBinder(
-                    result,
+                    tmp,
                     name,
                     arity,
                     basesBeingResolved,
@@ -6838,12 +7110,28 @@ symIsHidden:;
                     diagnose
                 );
 
-                if (!result.isClear)
-                    binder = scope;
+                if (!tmp.isClear) {
+                    var priority = GetLookupPriority(tmp);
+
+                    if (lookupPriority is null || priority > lookupPriority) {
+                        result.Clear();
+                        lookupPriority = priority;
+                        result.MergeEqual(tmp);
+                    }
+
+                    if (!result.isClear)
+                        binder = scope;
+                }
+
+                tmp.Free();
             }
         }
 
         return binder;
+
+        static int GetLookupPriority(LookupResult result) {
+            return result.symbols.Max(s => s.lookupPriority) ?? 0;
+        }
     }
 
     internal virtual void LookupSymbolsInSingleBinder(
@@ -7140,7 +7428,7 @@ symIsHidden:;
             (unwrappedSymbol is not TypeSymbol && IsInstance(unwrappedSymbol) ||
             !(unwrappedSymbol.isAbstract || unwrappedSymbol.isVirtual))) {
             return LookupResult.Empty();
-        } else if (WrongArity(symbol, arity, diagnose, options, errorLocation, out var error)) {
+        } else if (WrongArity(symbol, arity, diagnose, options, errorLocation, unwrappedSymbol, out var error)) {
             return LookupResult.WrongArity(symbol, error);
         } else if ((options & LookupOptions.NamespacesOrTypesOnly) != 0 &&
             unwrappedSymbol is not NamespaceOrTypeSymbol) {
@@ -7189,6 +7477,7 @@ symIsHidden:;
         bool diagnose,
         LookupOptions options,
         TextLocation errorLocation,
+        Symbol aliasTarget,
         out BelteDiagnostic error) {
         switch (symbol.kind) {
             case SymbolKind.NamedType:
@@ -7260,6 +7549,19 @@ symIsHidden:;
                             }
                         }
 
+                        return true;
+                    }
+                }
+
+                break;
+            case SymbolKind.Alias: {
+                    if (aliasTarget.kind != SymbolKind.Method)
+                        goto default;
+
+                    var alias = (AliasSymbol)symbol;
+
+                    if (!alias.templateArguments.IsDefaultOrEmpty && arity != 0) {
+                        error = diagnose ? Error.TemplateNotAllowedAlias(errorLocation, symbol) : null;
                         return true;
                     }
                 }

@@ -7,7 +7,7 @@ namespace Buckle.CodeAnalysis.Symbols;
 
 internal sealed class SourceConstructorSymbol : SourceConstructorSymbolBase {
     private SourceConstructorSymbol(
-        SourceMemberContainerTypeSymbol containingType,
+        NamedTypeSymbol containingType,
         ConstructorDeclarationSyntax syntax,
         MethodKind methodKind,
         BelteDiagnosticQueue diagnostics)
@@ -38,7 +38,7 @@ internal sealed class SourceConstructorSymbol : SourceConstructorSymbolBase {
     private protected override bool _allowRef => true;
 
     internal static SourceConstructorSymbol CreateConstructorSymbol(
-        SourceMemberContainerTypeSymbol containingType,
+        NamedTypeSymbol containingType,
         ConstructorDeclarationSyntax syntax,
         BelteDiagnosticQueue diagnostics) {
         var methodKind = (syntax.modifiers?.Any(SyntaxKind.StaticKeyword) == true)
@@ -98,9 +98,7 @@ internal sealed class SourceConstructorSymbol : SourceConstructorSymbolBase {
         out bool modifierErrors) {
         var defaultAccess = (methodKind == MethodKind.StaticConstructor)
             ? DeclarationModifiers.None
-            : (containingType.IsStructType() || containingType.IsFileScoped())
-                ? DeclarationModifiers.Public
-                : DeclarationModifiers.Private;
+            : containingType.MemberDefaultAccessibility(SymbolKind.Method);
 
         var isInterface = containingType.isInterface;
         var allowedModifiers = DeclarationModifiers.AccessibilityMask | DeclarationModifiers.Static;

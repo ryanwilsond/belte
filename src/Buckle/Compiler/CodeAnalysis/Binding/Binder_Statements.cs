@@ -517,7 +517,7 @@ internal partial class Binder {
         TypeSymbol type,
         BelteDiagnosticQueue diagnostics,
         out TypeWithAnnotations inferredType) {
-        var iEnumerableT = compilation.GetWellKnownType(WellKnownType.System_Collections_Generic_IEnumerable_T);
+        var iEnumerableT = compilation.GetSpecialType(SpecialType.System_Collections_Generic_IEnumerable_T);
 
         if (!iEnumerableT.IsErrorType()) {
             var implementedIEnumerable = GetIEnumerableOfT(type, compilation, out var foundMultiple);
@@ -525,7 +525,7 @@ internal partial class Binder {
             if ((implementedIEnumerable is null) || !IsAccessible(implementedIEnumerable)) {
                 implementedIEnumerable = null;
 
-                var implementedNonGeneric = compilation.GetWellKnownType(WellKnownType.System_Collections_IEnumerable);
+                var implementedNonGeneric = compilation.GetSpecialType(SpecialType.System_Collections_IEnumerable);
 
                 if (implementedNonGeneric is not null &&
                     conversions.HasImplicitReferenceConversion(type, implementedNonGeneric)) {
@@ -594,7 +594,7 @@ internal partial class Binder {
     }
 
     private static bool IsIEnumerableT(TypeSymbol type, Compilation compilation) {
-        return type.Equals(compilation.GetWellKnownType(WellKnownType.System_Collections_Generic_IEnumerable_T));
+        return type.Equals(compilation.GetSpecialType(SpecialType.System_Collections_Generic_IEnumerable_T));
     }
 
     private protected bool BindNullBindingSource(
@@ -1386,7 +1386,7 @@ internal partial class Binder {
         var tryBlock = BindBlockStatement(node.body, diagnostics);
 
         var catchBlock = (node.catchClause is not null)
-            ? BindBlockStatement(node.catchClause.body, diagnostics)
+            ? BindCatchBlock(node.catchClause, diagnostics)
             : null;
 
         var finallyBlock = (node.finallyClause is not null)
@@ -1394,6 +1394,48 @@ internal partial class Binder {
             : null;
 
         return new BoundTryStatement(node, tryBlock, catchBlock, finallyBlock);
+    }
+
+    private BoundCatchBlockStatement BindCatchBlock(CatchClauseSyntax node, BelteDiagnosticQueue diagnostics) {
+        var hasError = false;
+        TypeSymbol type = null;
+        var declaration = node.declaration;
+
+        if (declaration is not null) {
+            type = BindType(declaration.type, diagnostics).type;
+            Debug.Assert(type is not null);
+
+            if (type.IsErrorType()) {
+                hasError = true;
+            } else {
+                var effectiveType = type.EffectiveType();
+
+                if (!compilation.IsEqualOrDerivedFromWellKnownClass(effectiveType, WellKnownType.System_Exception)) {
+                    diagnostics.Push(Error.BadExceptionType(declaration.type.location));
+                    hasError = true;
+                }
+            }
+        }
+
+        var binder = GetBinder(node);
+        Debug.Assert(binder is not null);
+
+        var locals = binder.GetDeclaredLocalsForScope(node);
+        BoundExpression exceptionSource = null;
+        var local = locals.FirstOrDefault();
+
+        if (local?.declarationKind == DataContainerDeclarationKind.CatchVariable) {
+            Debug.Assert(local.type.IsErrorType() || TypeSymbol.Equals(local.type, type, TypeCompareKind.ConsiderEverything));
+
+            // TODO
+            // ReportFieldContextualKeywordConflictIfAny(local, declaration, declaration.identifier, diagnostics);
+
+            hasError |= ValidateDeclarationNameConflictsInScope(local, diagnostics);
+            exceptionSource = new BoundDataContainerExpression(declaration, local, null, local.type);
+        }
+
+        var block = BindBlockStatement(node.body, diagnostics);
+        return new BoundCatchBlockStatement(node, locals, exceptionSource, type, block, hasError);
     }
 
     private BoundStatement BindLocalFunctionStatement(
@@ -1539,7 +1581,9 @@ internal partial class Binder {
                 modifiers
             );
 
-            AddLocalToScope(localSymbol);
+            // This diagnostic is reported elsewhere but we need to check again to not add duplicates to the scope map
+            if (!ValidateDeclarationNameConflictsInScope(localSymbol, BelteDiagnosticQueue.Discarded))
+                AddLocalToScope(localSymbol);
         }
 
         return localSymbol;
@@ -2215,10 +2259,15 @@ internal partial class Binder {
         );
     }
 
-    private BoundExpressionStatement BindExpressionStatement(
+    private BoundStatement BindExpressionStatement(
         ExpressionStatementSyntax node,
         BelteDiagnosticQueue diagnostics) {
         var expression = BindRValueWithoutTargetType(node.expression, diagnostics);
+
+        if (expression.syntax.kind == SyntaxKind.DiagnosticExpression &&
+            expression is BoundValuePlaceholder { type: null }) {
+            return new BoundNopStatement(node);
+        }
 
         if (!compilation.options.isScript) {
             if (IsInvalidExpressionStatement(expression))

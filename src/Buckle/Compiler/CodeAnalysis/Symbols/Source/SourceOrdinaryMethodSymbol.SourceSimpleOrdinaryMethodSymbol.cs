@@ -23,6 +23,10 @@ internal abstract partial class SourceOrdinaryMethodSymbol {
             return [];
         }
 
+        internal sealed override ImmutableArray<ImmutableArray<MethodSymbol>> GetTypeParameterConstraintMethods() {
+            return [];
+        }
+
         internal sealed override ImmutableArray<TypeParameterConstraintKinds> GetTypeParameterConstraintKinds() {
             return [];
         }

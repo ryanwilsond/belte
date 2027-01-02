@@ -39,10 +39,24 @@ internal class SubstitutedTemplateParameterSymbol : WrappedTemplateParameterSymb
         return _templateMap.SubstituteNamedTypes(underlyingTemplateParameter.GetInterfaces(inProgress));
     }
 
-    internal override ImmutableArray<TypeWithAnnotations> GetConstraintTypes(ConsList<TemplateParameterSymbol> inProgress) {
+    internal override ImmutableArray<TypeWithAnnotations> GetConstraintTypes(
+        ConsList<TemplateParameterSymbol> inProgress) {
         var builder = ArrayBuilder<TypeWithAnnotations>.GetInstance();
         _templateMap.SubstituteConstraintTypesDistinctWithoutModifiers(
             underlyingTemplateParameter.GetConstraintTypes(inProgress),
+            builder
+        );
+
+        // TODO May have to rearrange constraints to properly honor nullability here
+
+        return builder.ToImmutable();
+    }
+
+    internal override ImmutableArray<MethodSymbol> GetConstraintMethods(
+        ConsList<TemplateParameterSymbol> inProgress) {
+        var builder = ArrayBuilder<MethodSymbol>.GetInstance();
+        _templateMap.SubstituteConstraintMethodsDistinct(
+            underlyingTemplateParameter.GetConstraintMethods(inProgress),
             builder
         );
 

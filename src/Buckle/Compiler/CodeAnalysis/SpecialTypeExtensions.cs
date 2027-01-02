@@ -41,6 +41,12 @@ internal static class SpecialTypeExtensions {
         "Array`1",
         null,
         null,
+        "System.Collections.IEnumerable",
+        "System.Collections.Generic.IEnumerable`1",
+        "System.Collections.IEnumerator",
+        "System.Collections.Generic.IEnumerator`1",
+        "System.Collections.Generic.IList`1",
+        "System.Collections.Generic.IReadOnlyList`1",
     ];
 
     private static readonly string[] NetEmittedNames = [
@@ -78,6 +84,12 @@ internal static class SpecialTypeExtensions {
         null,
         null,
         null,
+        "System.Collections.IEnumerable",
+        "System.Collections.Generic.IEnumerable`1",
+        "System.Collections.IEnumerator",
+        "System.Collections.Generic.IEnumerator`1",
+        "System.Collections.Generic.IList`1",
+        "System.Collections.Generic.IReadOnlyList`1",
     ];
 
 #if DEBUG
@@ -137,6 +149,13 @@ internal static class SpecialTypeExtensions {
             case SpecialType.Type:
             case SpecialType.Object:
             case SpecialType.Buffer:
+            case SpecialType.Enum:
+            case SpecialType.System_Collections_IEnumerable:
+            case SpecialType.System_Collections_Generic_IEnumerable_T:
+            case SpecialType.System_Collections_IEnumerator:
+            case SpecialType.System_Collections_Generic_IEnumerator_T:
+            case SpecialType.System_Collections_Generic_IList_T:
+            case SpecialType.System_Collections_Generic_IReadOnlyList_T:
                 return true;
             default:
                 return false;
@@ -152,7 +171,17 @@ internal static class SpecialTypeExtensions {
     }
 
     internal static bool CanOptimizeBehavior(this SpecialType specialType) {
-        return specialType >= SpecialType.Object && specialType <= SpecialType.ValueType;
+        switch (specialType) {
+            case SpecialType.Code:
+            case SpecialType.Location:
+            case SpecialType.Pointer:
+            case SpecialType.FunctionPointer:
+            case SpecialType.Buffer:
+            case SpecialType.ArrayT:
+                return false;
+            default:
+                return true;
+        }
     }
 
     internal static bool IsUnsigned(this SpecialType specialType) {

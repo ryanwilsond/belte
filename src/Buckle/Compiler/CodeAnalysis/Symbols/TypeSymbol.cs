@@ -330,6 +330,25 @@ internal abstract partial class TypeSymbol : NamespaceOrTypeSymbol, ITypeSymbol 
         throw ExceptionUtilities.Unreachable();
     }
 
+    internal bool IsPossibleArrayGenericInterface() {
+        if (this is not NamedTypeSymbol t)
+            return false;
+
+        t = t.originalDefinition;
+        var st = t.specialType;
+
+        if (st == SpecialType.System_Collections_Generic_IList_T ||
+            // TODO Add these two once added to special types
+            // st == SpecialType.System_Collections_Generic_ICollection_T ||
+            st == SpecialType.System_Collections_Generic_IEnumerable_T ||
+            // st == SpecialType.System_Collections_Generic_IReadOnlyCollection_T ||
+            st == SpecialType.System_Collections_Generic_IReadOnlyList_T) {
+            return true;
+        }
+
+        return false;
+    }
+
     internal bool IsTupleTypeOfCardinality(int targetCardinality) {
         if (isTupleType)
             return tupleElementTypes.Length == targetCardinality;
@@ -632,7 +651,8 @@ internal abstract partial class TypeSymbol : NamespaceOrTypeSymbol, ITypeSymbol 
                     implementingTypeIsFromSomeCompilation,
                     currType,
                     out var currTypeImplicitImpl,
-                    out var currTypeCloseMismatch);
+                    out var currTypeCloseMismatch
+                );
 
                 if (currTypeImplicitImpl is not null) {
                     implicitImpl = currTypeImplicitImpl;
@@ -1225,7 +1245,7 @@ internal abstract partial class TypeSymbol : NamespaceOrTypeSymbol, ITypeSymbol 
         return interfaceType.GetExplicitImplementationForInterfaceMember(interfaceMember);
     }
 
-    private static void FindPotentialImplicitImplementationMemberDeclaredInType(
+    internal static void FindPotentialImplicitImplementationMemberDeclaredInType(
         Symbol interfaceMember,
         bool implementingTypeIsFromSomeCompilation,
         TypeSymbol currType,

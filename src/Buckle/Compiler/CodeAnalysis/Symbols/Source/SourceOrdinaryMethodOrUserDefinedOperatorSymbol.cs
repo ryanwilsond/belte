@@ -231,25 +231,12 @@ internal abstract class SourceOrdinaryMethodOrUserDefinedOperatorSymbol : Source
         if (templateParameterInfo.lazyTypeParameterConstraintTypes.IsDefault) {
             Debug.Assert(syntax is MethodDeclarationSyntax or ConversionDeclarationSyntax or OperatorDeclarationSyntax);
 
-            TypeSyntax returnTypeSyntax;
-            TemplateParameterListSyntax templateParameterListSyntax;
-            TemplateConstraintClauseListSyntax constraintClauseListSyntax;
-
-            if (syntax is MethodDeclarationSyntax m) {
-                returnTypeSyntax = m.returnType;
-                templateParameterListSyntax = m.templateParameterList;
-                constraintClauseListSyntax = m.constraintClauseList;
-            } else if (syntax is ConversionDeclarationSyntax c) {
-                returnTypeSyntax = c.type;
-                templateParameterListSyntax = c.templateParameterList;
-                constraintClauseListSyntax = c.constraintClauseList;
-            } else if (syntax is OperatorDeclarationSyntax o) {
-                returnTypeSyntax = o.returnType;
-                templateParameterListSyntax = o.templateParameterList;
-                constraintClauseListSyntax = o.constraintClauseList;
-            } else {
-                throw ExceptionUtilities.UnexpectedValue(syntax.kind);
-            }
+            GetTemplateSyntaxes(
+                syntax,
+                out var returnTypeSyntax,
+                out var templateParameterListSyntax,
+                out var constraintClauseListSyntax
+            );
 
             GetTypeParameterConstraintKinds();
 
@@ -267,10 +254,16 @@ internal abstract class SourceOrdinaryMethodOrUserDefinedOperatorSymbol : Source
             );
 
             var typeConstraints = allConstraints.SelectAsArray(clause => clause.constraintTypes);
+            var methodConstraints = allConstraints.SelectAsArray(clause => clause.constraintMethods);
 
             if (ImmutableInterlocked.InterlockedInitialize(
                 ref templateParameterInfo.lazyTypeParameterConstraintTypes,
                 typeConstraints)) {
+                ImmutableInterlocked.InterlockedInitialize(
+                    ref templateParameterInfo.lazyTypeParameterConstraintMethods,
+                    methodConstraints
+                );
+
                 AddDeclarationDiagnostics(diagnostics);
             }
 
@@ -290,6 +283,35 @@ internal abstract class SourceOrdinaryMethodOrUserDefinedOperatorSymbol : Source
         }
 
         return templateParameterInfo.lazyTypeParameterConstraintTypes;
+    }
+
+    private static void GetTemplateSyntaxes(
+        BaseMethodDeclarationSyntax syntax,
+        out TypeSyntax returnTypeSyntax,
+        out TemplateParameterListSyntax templateParameterListSyntax,
+        out TemplateConstraintClauseListSyntax constraintClauseListSyntax) {
+        if (syntax is MethodDeclarationSyntax m) {
+            returnTypeSyntax = m.returnType;
+            templateParameterListSyntax = m.templateParameterList;
+            constraintClauseListSyntax = m.constraintClauseList;
+        } else if (syntax is ConversionDeclarationSyntax c) {
+            returnTypeSyntax = c.type;
+            templateParameterListSyntax = c.templateParameterList;
+            constraintClauseListSyntax = c.constraintClauseList;
+        } else if (syntax is OperatorDeclarationSyntax o) {
+            returnTypeSyntax = o.returnType;
+            templateParameterListSyntax = o.templateParameterList;
+            constraintClauseListSyntax = o.constraintClauseList;
+        } else {
+            throw ExceptionUtilities.UnexpectedValue(syntax.kind);
+        }
+    }
+
+    private protected ImmutableArray<ImmutableArray<MethodSymbol>> GetTypeParameterConstraintMethodsCore(
+        ref TemplateParameterInfo templateParameterInfo,
+        BaseMethodDeclarationSyntax syntax) {
+        _ = GetTypeParameterConstraintTypesCore(ref templateParameterInfo, syntax);
+        return templateParameterInfo.lazyTypeParameterConstraintMethods;
     }
 
     private protected ImmutableArray<TypeParameterConstraintKinds> GetTypeParameterConstraintKindsCore(

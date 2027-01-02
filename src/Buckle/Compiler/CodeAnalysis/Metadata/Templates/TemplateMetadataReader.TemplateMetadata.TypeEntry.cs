@@ -9,7 +9,6 @@ internal sealed partial class TemplateMetadataReader {
             internal TemplateMetadataWriter.TypeFlags flags;
             internal string namespaceName;
             internal uint assemblyIndex;
-            internal bool isNested;
             internal uint containingTypeIndex;
 
             internal TypeEntry(
@@ -18,16 +17,16 @@ internal sealed partial class TemplateMetadataReader {
                 TemplateMetadataWriter.TypeFlags flags,
                 string namespaceName,
                 uint assemblyIndex,
-                bool isNested,
                 uint containingTypeIndex) {
                 this.name = name;
                 this.arity = arity;
                 this.flags = flags;
                 this.namespaceName = namespaceName;
                 this.assemblyIndex = assemblyIndex;
-                this.isNested = isNested;
                 this.containingTypeIndex = containingTypeIndex;
             }
+
+            internal readonly bool isNested => (flags & TemplateMetadataWriter.TypeFlags.IsNested) != 0;
         }
     }
 }

@@ -41,7 +41,7 @@ internal static partial class ParameterHelpers {
                                                 refKind,
                                                 isConst,
                                                 isConstExpr,
-                                                syntax.identifier.valueText,
+                                                syntax.identifier?.valueText ?? "",
                                                 ordinal,
                                                 scope
                                             );

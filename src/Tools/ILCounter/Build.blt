@@ -5,6 +5,9 @@ void Build(Builder builder) {
     builder.AddInput("src");
     builder.buildMode = .Execute;
     builder.outputKind = .ConsoleApplication;
-    builder.debugBuild = true;
+    builder.SetSynthesizedCodePath(".artifacts");
     builder.AddRef("libs");
+
+    if (!Directory.Exists(".artifacts"))
+        Directory.Create(".artifacts");
 }

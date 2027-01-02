@@ -9,7 +9,7 @@ internal sealed class SourceFinalizerSymbol : SourceMemberMethodSymbol {
     private TypeWithAnnotations _lazyReturnType;
 
     internal SourceFinalizerSymbol(
-        SourceMemberContainerTypeSymbol containingType,
+        NamedTypeSymbol containingType,
         FinalizerDeclarationSyntax syntax,
         BelteDiagnosticQueue diagnostics)
         : base(
@@ -43,6 +43,10 @@ internal sealed class SourceFinalizerSymbol : SourceMemberMethodSymbol {
     }
 
     internal override ImmutableArray<ImmutableArray<TypeWithAnnotations>> GetTypeParameterConstraintTypes() {
+        return [];
+    }
+
+    internal override ImmutableArray<ImmutableArray<MethodSymbol>> GetTypeParameterConstraintMethods() {
         return [];
     }
 

@@ -136,10 +136,17 @@ internal class SourcePropertyAccessorSymbol : SourceMemberMethodSymbol {
 
     public sealed override ImmutableArray<TemplateParameterSymbol> templateParameters => [];
 
-    internal sealed override ImmutableArray<ImmutableArray<TypeWithAnnotations>> GetTypeParameterConstraintTypes()
-        => [];
+    internal sealed override ImmutableArray<ImmutableArray<TypeWithAnnotations>> GetTypeParameterConstraintTypes() {
+        return [];
+    }
 
-    internal sealed override ImmutableArray<TypeParameterConstraintKinds> GetTypeParameterConstraintKinds() => [];
+    internal sealed override ImmutableArray<ImmutableArray<MethodSymbol>> GetTypeParameterConstraintMethods() {
+        return [];
+    }
+
+    internal sealed override ImmutableArray<TypeParameterConstraintKinds> GetTypeParameterConstraintKinds() {
+        return [];
+    }
 
     internal sealed override TypeWithAnnotations returnTypeWithAnnotations {
         get {

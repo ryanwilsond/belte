@@ -11,7 +11,7 @@ internal sealed class SourceUserDefinedOperatorSymbol : SourceUserDefinedOperato
 
     private SourceUserDefinedOperatorSymbol(
         MethodKind methodKind,
-        SourceMemberContainerTypeSymbol containingType,
+        NamedTypeSymbol containingType,
         TypeSymbol explicitInterfaceType,
         string name,
         bool isCompoundAssignmentOrIncrementAssignment,
@@ -51,7 +51,7 @@ internal sealed class SourceUserDefinedOperatorSymbol : SourceUserDefinedOperato
     private protected override TextLocation _returnTypeLocation => GetSyntax().returnType.location;
 
     internal static SourceUserDefinedOperatorSymbol CreateUserDefinedOperatorSymbol(
-        SourceMemberContainerTypeSymbol containingType,
+        NamedTypeSymbol containingType,
         Binder bodyBinder,
         OperatorDeclarationSyntax syntax,
         BelteDiagnosticQueue diagnostics) {
@@ -111,6 +111,13 @@ internal sealed class SourceUserDefinedOperatorSymbol : SourceUserDefinedOperato
     internal override ImmutableArray<ImmutableArray<TypeWithAnnotations>> GetTypeParameterConstraintTypes() {
         if (_templateParameterInfo is not null)
             return GetTypeParameterConstraintTypesCore(ref _templateParameterInfo, GetSyntax());
+
+        return [];
+    }
+
+    internal override ImmutableArray<ImmutableArray<MethodSymbol>> GetTypeParameterConstraintMethods() {
+        if (_templateParameterInfo is not null)
+            return GetTypeParameterConstraintMethodsCore(ref _templateParameterInfo, GetSyntax());
 
         return [];
     }

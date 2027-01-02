@@ -611,12 +611,16 @@ internal sealed partial class LocalFunctionRewriter : MethodToClassRewriter {
 
     internal override BoundNode VisitBlockStatement(BoundBlockStatement node) {
         if (_frames.TryGetValue(node, out var frame)) {
-            return IntroduceFrame(node, frame,
-                (ArrayBuilder<BoundStatement> prologue, ArrayBuilder<DataContainerSymbol> newLocals) =>
-                RewriteBlock(node, prologue, newLocals));
+            return IntroduceFrame(
+                node,
+                frame,
+                (prologue, newLocals) =>
+                    RewriteBlock(node, prologue, newLocals)
+            );
         } else {
             return RewriteBlock(
-                node, ArrayBuilder<BoundStatement>.GetInstance(),
+                node,
+                ArrayBuilder<BoundStatement>.GetInstance(),
                 ArrayBuilder<DataContainerSymbol>.GetInstance()
             );
         }
@@ -886,6 +890,10 @@ internal sealed partial class LocalFunctionRewriter : MethodToClassRewriter {
             // The main lowering passes happen while the local function body is still present in the enclosing method
             body = Lowerer.Flatten(synthesizedMethod, body);
             body = Optimizer.RemoveDeadCode(_compilationState.compilation, synthesizedMethod, body, _diagnostics);
+
+#if DEBUG
+            DebugBoundTreeVisitor.EnsureNoReusedLocals(body);
+#endif
 
             var controlFlowGraph = ControlFlowGraph.Create(_compilationState.compilation, synthesizedMethod, body);
             var assignments = controlFlowGraph.CheckDefiniteAssignment(_compilationState.compilation, _diagnostics);

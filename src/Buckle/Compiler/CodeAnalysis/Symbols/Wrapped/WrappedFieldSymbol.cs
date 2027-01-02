@@ -41,6 +41,8 @@ internal abstract class WrappedFieldSymbol : FieldSymbol {
 
     internal override bool isLowLevel => underlyingField.isLowLevel;
 
+    internal override int? lookupPriority => underlyingField.lookupPriority;
+
     internal override ConstantValue GetConstantValue(ConstantFieldsInProgress inProgress) {
         return underlyingField.GetConstantValue(inProgress);
     }

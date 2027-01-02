@@ -63,6 +63,10 @@ internal sealed class SynthesizedTemplateParameterSymbol : TemplateParameterSymb
         return [];
     }
 
+    internal override ImmutableArray<MethodSymbol> GetConstraintMethods(ConsList<TemplateParameterSymbol> inProgress) {
+        return [];
+    }
+
     internal override TypeSymbol GetDeducedBaseType(ConsList<TemplateParameterSymbol> inProgress) {
         return containingAssembly.corLibrary.GetSpecialType(SpecialType.Object);
     }

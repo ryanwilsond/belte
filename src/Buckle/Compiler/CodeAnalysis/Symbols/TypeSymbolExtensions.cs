@@ -45,6 +45,13 @@ internal static class TypeSymbolExtensions {
         return false;
     }
 
+    internal static TemplateParameterSymbol CastToTemplateParameter(this TypeSymbol type) {
+        if (type is NamedTypeTemplateParameterProxy proxy)
+            return proxy.templateParameter;
+
+        return (TemplateParameterSymbol)type;
+    }
+
     internal static bool IsValidEnumType(this TypeSymbol type) {
         var underlyingType = type.GetEnumUnderlyingType()?.StrippedType();
         return underlyingType is not null && underlyingType.specialType.IsValidEnumUnderlyingType();

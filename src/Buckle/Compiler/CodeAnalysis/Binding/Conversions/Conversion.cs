@@ -143,6 +143,8 @@ internal readonly partial struct Conversion : IEquatable<Conversion> {
 
     internal bool isConditionalExpression => kind == ConversionKind.ConditionalExpression;
 
+    internal bool isTupleLiteralConversion => kind is ConversionKind.ImplicitTupleLiteral/* or ConversionKind.ExplicitTupleLiteral*/;
+
     internal MethodSymbol method {
         get {
             switch (_uncommonData) {

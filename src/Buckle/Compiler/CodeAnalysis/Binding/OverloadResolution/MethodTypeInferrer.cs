@@ -31,6 +31,7 @@ internal partial struct MethodTypeInferrer {
 
     private Dependency[,] _dependencies;
     private bool _dependenciesDirty;
+    private Dictionary<TypeSymbol, TypeWithAnnotations> _formalListItemTypeMap;
 
     private readonly int NumberArgumentsToProcess => Math.Min(_arguments.Length, _formalParameterTypes.Length);
 
@@ -168,6 +169,7 @@ internal partial struct MethodTypeInferrer {
             MakeExplicitParameterTypeInferences(binder, argument.expression, target, kind);
         } else {
             // TODO Is this even reachable? This would have to be overload resolution of non-expression args (i.e. templates?)
+            Debug.Assert(false);
             // if (argument.typeOrConstant.isType) {
             // } else {
             // }
@@ -596,10 +598,8 @@ internal partial struct MethodTypeInferrer {
         if (!source.isSZArray)
             return default;
 
-        // TODO Interfaces
-        // if (!target.IsPossibleArrayGenericInterface()) {
-        //     return default;
-        // }
+        if (!target.IsPossibleArrayGenericInterface())
+            return default;
 
         Debug.Assert(((NamedTypeSymbol)target).templateArguments[0].isType);
         return ((NamedTypeSymbol)target).templateArguments[0].type;
@@ -1349,7 +1349,7 @@ internal partial struct MethodTypeInferrer {
         if (argument.isExpression)
             MakeOutputTypeInferences(binder, argument.expression, formalType);
 
-        // TODO
+        // TODO isConstant
     }
 
     private void MakeOutputTypeInferences(Binder binder, BoundExpression argument, TypeWithAnnotations formalType) {
@@ -1363,6 +1363,49 @@ internal partial struct MethodTypeInferrer {
                 OutputTypeInference(binder, argument, formalType);
             }
         }
+    }
+
+    private void MakeOutputTypeInferences(
+        Binder binder,
+        BoundUnconvertedInitializerList argument,
+        TypeWithAnnotations formalType) {
+        if (!TryGetFormalListItemType(binder, argument, formalType.type, out var targetItemType))
+            return;
+
+        foreach (var item in argument.items) {
+            if (item is BoundExpression expression)
+                MakeOutputTypeInferences(binder, expression, targetItemType);
+        }
+    }
+
+    private bool TryGetFormalListItemType(
+        Binder binder,
+        BoundUnconvertedInitializerList argument,
+        TypeSymbol formalType,
+        out TypeWithAnnotations targetItemType) {
+        if (argument.items.Length == 0) {
+            targetItemType = default;
+            return false;
+        }
+
+        if (_formalListItemTypeMap is null) {
+            _formalListItemTypeMap = new Dictionary<TypeSymbol, TypeWithAnnotations>(
+                SymbolEqualityComparer.ConsiderEverything
+            );
+        } else if (_formalListItemTypeMap.TryGetValue(formalType, out targetItemType)) {
+            Debug.Assert(binder.TryGetCollectionIterationType((ExpressionSyntax)argument.syntax, formalType, out var fromBinder)
+                ? fromBinder.Equals(targetItemType, TypeCompareKind.ConsiderEverything)
+                : !targetItemType.HasType());
+
+            return targetItemType.HasType();
+        }
+
+        if (!binder.TryGetCollectionIterationType((ExpressionSyntax)argument.syntax, formalType, out targetItemType)) {
+            targetItemType = default;
+        }
+
+        _formalListItemTypeMap.Add(formalType, targetItemType);
+        return targetItemType.HasType();
     }
 
     private bool HasUnfixedParamInOutputType(BoundExpression argument, TypeSymbol formalParameterType) {

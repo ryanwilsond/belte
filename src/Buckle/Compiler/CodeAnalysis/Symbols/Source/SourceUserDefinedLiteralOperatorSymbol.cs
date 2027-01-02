@@ -9,7 +9,7 @@ namespace Buckle.CodeAnalysis.Symbols;
 internal sealed class SourceUserDefinedLiteralOperatorSymbol : SourceUserDefinedOperatorSymbolBase {
     private SourceUserDefinedLiteralOperatorSymbol(
         MethodKind methodKind,
-        SourceMemberContainerTypeSymbol containingType,
+        NamedTypeSymbol containingType,
         string name,
         LiteralOperatorDeclarationSyntax syntax,
         BelteDiagnosticQueue diagnostics)
@@ -30,7 +30,7 @@ internal sealed class SourceUserDefinedLiteralOperatorSymbol : SourceUserDefined
     private protected override TextLocation _returnTypeLocation => GetSyntax().returnType.location;
 
     internal static SourceUserDefinedLiteralOperatorSymbol CreateUserDefinedLiteralOperatorSymbol(
-        SourceMemberContainerTypeSymbol containingType,
+        NamedTypeSymbol containingType,
         LiteralOperatorDeclarationSyntax syntax,
         BelteDiagnosticQueue diagnostics) {
         var name = WellKnownMemberNames.GetLiteralOperatorName(syntax.suffix.text);

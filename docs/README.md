@@ -131,6 +131,7 @@
       - [3.7.5](Current/Data.md#375-exec) `$exec`
       - [3.7.6](Current/Data.md#376-type) `$type`
       - [3.7.7](Current/Data.md#377-location) `$location`
+      - [3.7.8](Current/Data.md#378-diagnostic-expressions) Diagnostic Expressions
     - [3.8](Current/Data.md#38-binds-expressions) Binds Expressions
   - [4](Current/ClassesAndObjects.md) Namespaces, Classes, and Objects
     - [4.1](Current/ClassesAndObjects.md#41-classes) Classes
@@ -161,6 +162,7 @@
       - [4.5.1](Current/ClassesAndObjects.md#451-constraint-clauses) Constraint Clauses
         - [4.5.1.1](Current/ClassesAndObjects.md#4511-expression-constraints) Expression Constraints
         - [4.5.1.2](Current/ClassesAndObjects.md#4512-special-constraints) Special Constraints
+        - [4.5.1.3](Current/ClassesAndObjects.md#4513-method-constraints) Method Constraints
       - [4.5.2](Current/ClassesAndObjects.md#452-compile-time-type-template-parameters) Compile-Time Type Template Parameters
       - [4.5.3](Current/ClassesAndObjects.md#453-reified-generics-versus-compile-time-templates) Reified Generics versus Compile-Time Templates
     - [4.6](Current/ClassesAndObjects.md#46-enums) Enums

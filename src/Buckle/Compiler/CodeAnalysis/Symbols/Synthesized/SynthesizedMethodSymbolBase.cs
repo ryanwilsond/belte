@@ -58,11 +58,21 @@ internal abstract class SynthesizedMethodSymbolBase : SourceMemberMethodSymbol {
 
     public sealed override string name => _name;
 
-    internal sealed override ImmutableArray<ImmutableArray<TypeWithAnnotations>> GetTypeParameterConstraintTypes() => [];
+    internal sealed override ImmutableArray<ImmutableArray<TypeWithAnnotations>> GetTypeParameterConstraintTypes() {
+        return [];
+    }
 
-    internal sealed override ImmutableArray<TypeParameterConstraintKinds> GetTypeParameterConstraintKinds() => [];
+    internal sealed override ImmutableArray<ImmutableArray<MethodSymbol>> GetTypeParameterConstraintMethods() {
+        return [];
+    }
 
-    internal sealed override ImmutableArray<BoundExpression> GetTemplateConstraints() => [];
+    internal sealed override ImmutableArray<TypeParameterConstraintKinds> GetTypeParameterConstraintKinds() {
+        return [];
+    }
+
+    internal sealed override ImmutableArray<BoundExpression> GetTemplateConstraints() {
+        return [];
+    }
 
     internal override int parameterCount => parameters.Length;
 

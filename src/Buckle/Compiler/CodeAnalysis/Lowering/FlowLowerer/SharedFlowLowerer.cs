@@ -683,6 +683,11 @@ internal partial class SharedFlowLowerer : BoundTreeRewriterWithStackGuard {
         return newNode;
     }
 
+    internal override BoundNode VisitLocalDeclarationStatement(BoundLocalDeclarationStatement node) {
+        _localNames.Add(node.declaration.dataContainer.name);
+        return base.VisitLocalDeclarationStatement(node);
+    }
+
     private protected SynthesizedLabelSymbol GenerateLabel(string suffix = null) {
         return new SynthesizedLabelSymbol($"Label{++_labelCount}{suffix}");
     }

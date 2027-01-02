@@ -112,6 +112,54 @@ internal sealed class EvaluatorSlotRewriter : BoundTreeRewriterWithStackGuard {
         ));
     }
 
+    internal override BoundNode VisitCatchBlockStatement(BoundCatchBlockStatement node) {
+        if (node.exceptionSource is not null) {
+            var local = ((BoundDataContainerExpression)node.exceptionSource).dataContainer;
+
+            if (!local.isGlobal) {
+                localSlotManager.DeclareLocal(
+                    local.type,
+                    local,
+                    local.name,
+                    local.synthesizedKind,
+                    local.isRef ? LocalSlotConstraints.ByRef : LocalSlotConstraints.None,
+                    false
+                );
+            }
+        }
+
+        var exceptionSource = (BoundExpression)Visit(node.exceptionSource);
+        var body = (BoundBlockStatement)Visit(node.body);
+        var exceptionType = VisitType(node.exceptionType);
+        return node.Update(node.locals, exceptionSource, exceptionType, body);
+    }
+
+    internal override BoundNode VisitStackSlotExpression(BoundStackSlotExpression node) {
+        // This can happen when creating a layout for a synthesized template
+        // If the new template has less template parameters, then the slots will be shifted accordingly
+        // If this does happen, the local declarations are lost by now so we need to add to the layout late
+        if (node.symbol is DataContainerSymbol) {
+            var local = ((BoundDataContainerExpression)node.original).dataContainer;
+
+            if (!localSlotManager.TryGetLocal(local, out _)) {
+                localSlotManager.DeclareLocal(
+                    local.type,
+                    local,
+                    local.name,
+                    local.synthesizedKind,
+                    local.isRef ? LocalSlotConstraints.ByRef : LocalSlotConstraints.None,
+                    false
+                );
+            }
+        }
+
+        return Visit(node.original);
+    }
+
+    internal override BoundNode VisitFieldSlotExpression(BoundFieldSlotExpression node) {
+        return Visit(node.original);
+    }
+
     internal override BoundNode VisitDataContainerExpression(BoundDataContainerExpression node) {
         var local = node.dataContainer;
 

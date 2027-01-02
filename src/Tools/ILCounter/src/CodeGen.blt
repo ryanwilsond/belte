@@ -1,0 +1,290 @@
+using System.Text;
+
+static class CodeGen;
+
+string CreateCountingResult() {
+    var builder = new StringBuilder();
+
+    builder.Append("struct CountingResult {\n");
+
+    for (name in names)
+        builder.Append(f"    int {name};\n");
+
+    builder.Append("}");
+    return builder.ToString()!;
+}
+
+string CreateCountSwitch() {
+    var builder = new StringBuilder();
+
+    builder.Append("switch (instruction.OpCode.Name!) {\n");
+
+    for (name in names)
+        builder.Append(f"    case \"{name.Replace("@", "")!.Replace('_', '.')}\": result.{name}++;\n");
+
+    builder.Append("    default: throw new System.Exception(f\"Unexpected operand name '{instruction.get_OpCode().get_Name()!}'\");\n}");
+    return builder.ToString()!;
+}
+
+string CreateWriteResults() {
+    var builder = new StringBuilder();
+
+    builder.Append("{\n\n");
+
+    builder.Append("const Total =\n");
+
+    for (name, i in names) {
+        if (i == names.Length() - 1)
+            break;
+
+        builder.Append(f"    result.{name} +\n");
+    }
+
+    builder.Append(f"    result.{names[names.Length() - 1]};\n");
+    builder.Append("\n    var instructionResults = new System.Text.StringBuilder();\n");
+    builder.Append("\n    instructionResults.AppendLine(\"Instruction Counts:\");\n");
+
+    for (name in names)
+        builder.Append(f"    instructionResults.AppendLine(f\"\\t{name.Replace("@", "")!.Replace('_', '.')}: {{result.{name}}}\");\n");
+
+    builder.Append("\n    var content = instructionResults.ToString();\n");
+    builder.Append("\n    scoped var stream = System.IO.File.Create(\"Results.txt\");\n");
+    builder.Append("    scoped var writer = new System.IO.StreamWriter(stream);\n");
+    builder.Append("\n    writer.WriteLine(content);\n");
+    builder.Append("\n    Console.PrintLine(f\"\\nInstruction Count: {Total}\");\n");
+
+    builder.Append("\n}\n");
+
+    return builder.ToString()!;
+}
+
+const string[] names = {
+    "add",
+    "add_ovf",
+    "add_ovf_un",
+    "and",
+    "arglist",
+    "beq",
+    "beq_s",
+    "bge",
+    "bge_s",
+    "bge_un",
+    "bge_un_s",
+    "bgt",
+    "bgt_s",
+    "bgt_un",
+    "bgt_un_s",
+    "ble",
+    "ble_s",
+    "ble_un",
+    "ble_un_s",
+    "blt",
+    "blt_s",
+    "blt_un",
+    "blt_un_s",
+    "bne_un",
+    "bne_un_s",
+    "box",
+    "br",
+    "br_s",
+    "@break",
+    "brfalse",
+    "brfalse_s",
+    "brinst",
+    "brinst_s",
+    "brnull",
+    "brnull_s",
+    "brtrue",
+    "brtrue_s",
+    "brzero",
+    "brzero_s",
+    "call",
+    "calli",
+    "callvirt",
+    "castclass",
+    "ceq",
+    "cgt",
+    "cgt_un",
+    "clt",
+    "clt_un",
+    "ckfinite",
+    "constrained_",
+    "conv_i",
+    "conv_i1",
+    "conv_i2",
+    "conv_i4",
+    "conv_i8",
+    "conv_ovf_i",
+    "conv_ovf_i_un",
+    "conv_ovf_i1",
+    "conv_ovf_i1_un",
+    "conv_ovf_i2",
+    "conv_ovf_i2_un",
+    "conv_ovf_i4",
+    "conv_ovf_i4_un",
+    "conv_ovf_i8",
+    "conv_ovf_i8_un",
+    "conv_ovf_u",
+    "conv_ovf_u_un",
+    "conv_ovf_u1",
+    "conv_ovf_u1_un",
+    "conv_ovf_u2",
+    "conv_ovf_u2_un",
+    "conv_ovf_u4",
+    "conv_ovf_u4_un",
+    "conv_ovf_u8",
+    "conv_ovf_u8_un",
+    "conv_r_un",
+    "conv_r4",
+    "conv_r8",
+    "conv_u",
+    "conv_u1",
+    "conv_u2",
+    "conv_u4",
+    "conv_u8",
+    "cpblk",
+    "cpobj",
+    "div",
+    "div_un",
+    "dup",
+    "endfault",
+    "endfilter",
+    "endfinally",
+    "initblk",
+    "initobj",
+    "isinst",
+    "jmp",
+    "ldarg",
+    "ldarg_0",
+    "ldarg_1",
+    "ldarg_2",
+    "ldarg_3",
+    "ldarg_s",
+    "ldarga",
+    "ldarga_s",
+    "ldc_i4",
+    "ldc_i4_0",
+    "ldc_i4_1",
+    "ldc_i4_2",
+    "ldc_i4_3",
+    "ldc_i4_4",
+    "ldc_i4_5",
+    "ldc_i4_6",
+    "ldc_i4_7",
+    "ldc_i4_8",
+    "ldc_i4_m1",
+    "ldc_i4_s",
+    "ldc_i8",
+    "ldc_r4",
+    "ldc_r8",
+    "ldelem",
+    "ldelem_any",
+    "ldelem_i",
+    "ldelem_i1",
+    "ldelem_i2",
+    "ldelem_i4",
+    "ldelem_i8",
+    "ldelem_r4",
+    "ldelem_r8",
+    "ldelem_ref",
+    "ldelem_u1",
+    "ldelem_u2",
+    "ldelem_u4",
+    "ldelema",
+    "ldfld",
+    "ldflda",
+    "ldftn",
+    "ldind_i",
+    "ldind_i1",
+    "ldind_i2",
+    "ldind_i4",
+    "ldind_i8",
+    "ldind_r4",
+    "ldind_r8",
+    "ldind_ref",
+    "ldind_u1",
+    "ldind_u2",
+    "ldind_u4",
+    "ldlen",
+    "ldloc",
+    "ldloc_0",
+    "ldloc_1",
+    "ldloc_2",
+    "ldloc_3",
+    "ldloc_s",
+    "ldloca",
+    "ldloca_s",
+    "ldnull",
+    "ldobj",
+    "ldsfld",
+    "ldsflda",
+    "ldstr",
+    "ldtoken",
+    "ldvirtftn",
+    "leave",
+    "leave_s",
+    "localloc",
+    "mkrefany",
+    "mul",
+    "mul_ovf",
+    "mul_ovf_un",
+    "neg",
+    "newarr",
+    "newobj",
+    "no",
+    "nop",
+    "not",
+    "@or",
+    "pop",
+    "readonly",
+    "refanytype",
+    "refanyval",
+    "rem",
+    "rem_un",
+    "ret",
+    "rethrow",
+    "starg",
+    "starg_s",
+    "shl",
+    "shr",
+    "shr_un",
+    "@sizeof",
+    "stelem",
+    "stelem_any",
+    "stelem_i",
+    "stelem_i1",
+    "stelem_i2",
+    "stelem_i4",
+    "stelem_i8",
+    "stelem_r4",
+    "stelem_r8",
+    "stelem_ref",
+    "stfld",
+    "stind_i",
+    "stind_i1",
+    "stind_i2",
+    "stind_i4",
+    "stind_i8",
+    "stind_r4",
+    "stind_r8",
+    "stind_ref",
+    "stloc",
+    "stloc_0",
+    "stloc_1",
+    "stloc_2",
+    "stloc_3",
+    "stloc_s",
+    "stobj",
+    "stsfld",
+    "sub",
+    "sub_ovf",
+    "sub_ovf_un",
+    "@switch",
+    "tail",
+    "@throw",
+    "unaligned",
+    "unbox",
+    "unbox_any",
+    "volatile_",
+    "xor"
+};

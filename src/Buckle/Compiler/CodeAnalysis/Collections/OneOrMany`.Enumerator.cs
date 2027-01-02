@@ -10,7 +10,7 @@ internal readonly partial struct OneOrMany<T> {
             _index = -1;
         }
 
-        internal bool MoveNext() {
+        public bool MoveNext() {
             _index++;
             return _index < _collection.Count;
         }

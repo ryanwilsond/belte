@@ -13,6 +13,7 @@ internal sealed partial class TemplateMetadataReader {
             internal TypeOrConstant defaultValue;
             internal AttributeData[] customAttributes;
             internal TypeSymbol[] constraintTypes;
+            internal uint[] constraintMethods;
 
             internal TemplateParameterInfo(
                 string name,
@@ -21,7 +22,8 @@ internal sealed partial class TemplateMetadataReader {
                 TypeSymbol type,
                 TypeOrConstant defaultValue,
                 AttributeData[] customAttributes,
-                TypeSymbol[] constraintTypes) {
+                TypeSymbol[] constraintTypes,
+                uint[] constraintMethods) {
                 this.name = name;
                 this.attributes = attributes;
                 this.flags = flags;
@@ -29,6 +31,7 @@ internal sealed partial class TemplateMetadataReader {
                 this.defaultValue = defaultValue;
                 this.customAttributes = customAttributes;
                 this.constraintTypes = constraintTypes;
+                this.constraintMethods = constraintMethods;
             }
         }
     }

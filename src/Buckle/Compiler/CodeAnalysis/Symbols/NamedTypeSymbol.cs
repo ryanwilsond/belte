@@ -448,6 +448,36 @@ internal abstract partial class NamedTypeSymbol : TypeSymbol, INamedTypeSymbol, 
         return "Item" + position;
     }
 
+    internal DeclarationModifiers MemberDefaultAccessibility(
+        SymbolKind memberKind,
+        DeclarationModifiers? fallback = null) {
+        switch (memberKind) {
+            case SymbolKind.Method:
+                if (this is NamedTypeTemplateParameterProxy)
+                    return DeclarationModifiers.Public;
+
+                goto case SymbolKind.Field;
+            case SymbolKind.Field:
+            case SymbolKind.Property:
+                return (IsStructType() || this.IsFileScoped())
+                    ? DeclarationModifiers.Public
+                    : fallback ?? DeclarationModifiers.Private;
+            default:
+                throw ExceptionUtilities.UnexpectedValue(memberKind);
+        }
+    }
+
+    internal bool MemberDefaultToPublic(SymbolKind memberKind) {
+        switch (memberKind) {
+            case SymbolKind.Method:
+            case SymbolKind.Field:
+            case SymbolKind.Property:
+                return this.IsFileScoped();
+            default:
+                throw ExceptionUtilities.UnexpectedValue(memberKind);
+        }
+    }
+
     internal NamedTypeSymbol WithTypeArguments(ImmutableArray<TypeOrConstant> allTypeArguments) {
         var definition = originalDefinition;
         var substitution = new TemplateMap(definition.GetAllTemplateParameters(), allTypeArguments);

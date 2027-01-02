@@ -66,7 +66,7 @@ internal abstract partial class SourceMemberMethodSymbol : SourceMethodSymbol, I
     internal override NamedTypeSymbol containingType { get; }
 
     internal override Accessibility declaredAccessibility
-        => ModifierHelpers.EffectiveAccessibility(_modifiers, containingType.IsFileScoped());
+        => ModifierHelpers.EffectiveAccessibility(_modifiers, containingType.MemberDefaultToPublic(SymbolKind.Method));
 
     internal sealed override bool isSealed => (_modifiers & DeclarationModifiers.Sealed) != 0;
 

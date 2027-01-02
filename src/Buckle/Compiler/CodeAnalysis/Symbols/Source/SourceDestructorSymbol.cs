@@ -9,7 +9,7 @@ internal sealed class SourceDestructorSymbol : SourceMemberMethodSymbol {
     private TypeWithAnnotations _lazyReturnType;
 
     internal SourceDestructorSymbol(
-        SourceMemberContainerTypeSymbol containingType,
+        NamedTypeSymbol containingType,
         DestructorDeclarationSyntax syntax,
         BelteDiagnosticQueue diagnostics)
         : base(
@@ -41,6 +41,10 @@ internal sealed class SourceDestructorSymbol : SourceMemberMethodSymbol {
     }
 
     internal override ImmutableArray<ImmutableArray<TypeWithAnnotations>> GetTypeParameterConstraintTypes() {
+        return [];
+    }
+
+    internal override ImmutableArray<ImmutableArray<MethodSymbol>> GetTypeParameterConstraintMethods() {
         return [];
     }
 

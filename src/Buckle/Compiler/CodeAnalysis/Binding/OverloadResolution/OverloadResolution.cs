@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.Linq;
+using Buckle.CodeAnalysis.Lowering;
 using Buckle.CodeAnalysis.Symbols;
 using Buckle.CodeAnalysis.Text;
 using Buckle.Diagnostics;
@@ -793,6 +794,18 @@ internal sealed partial class OverloadResolution {
             }
         }
 
+        if (!hadApplicableCandidates && type0.IsTemplateParameter()) {
+            var proxy = type0 as NamedTypeTemplateParameterProxy ??
+                new NamedTypeTemplateParameterProxy((TemplateParameterSymbol)type0);
+
+            operators.Clear();
+            GetUserDefinedUnaryOperatorsFromType(null, proxy, kind, operators);
+            results.Clear();
+
+            if (CandidateOperators(isChecked, operators, operand, results))
+                hadApplicableCandidates = true;
+        }
+
         operators.Free();
         return hadApplicableCandidates;
     }
@@ -1021,6 +1034,18 @@ internal sealed partial class OverloadResolution {
                 hadApplicableCandidates = true;
                 break;
             }
+        }
+
+        if (!hadApplicableCandidates && type0.IsTemplateParameter()) {
+            var proxy = type0 as NamedTypeTemplateParameterProxy ??
+                new NamedTypeTemplateParameterProxy((TemplateParameterSymbol)type0);
+
+            operators.Clear();
+            GetUserDefinedBinaryOperatorsFromType(null, proxy, kind, operators);
+            results.Clear();
+
+            if (CandidateOperators(isChecked, operators, left, right, results))
+                hadApplicableCandidates = true;
         }
 
         operators.Free();
@@ -3044,7 +3069,7 @@ internal sealed partial class OverloadResolution {
         if (argRefKind != parRefKind)
             return Conversion.None;
 
-        if (argConstness && !parConstness)
+        if (argConstness && !parConstness && DiagnosticPass.TypeCanBeMutated(parameterType))
             return Conversion.None;
 
         if (parConstExpr && !argConstExpr)

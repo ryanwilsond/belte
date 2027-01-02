@@ -1,7 +1,7 @@
 
 namespace Buckle.CodeAnalysis.Symbols;
 
-internal enum TemplateParameterKind : byte {
+public enum TemplateParameterKind : byte {
     Method,
     Type,
 }

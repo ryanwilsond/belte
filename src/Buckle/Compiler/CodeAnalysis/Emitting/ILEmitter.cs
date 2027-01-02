@@ -76,6 +76,9 @@ internal partial class ILEmitter : ModuleBuilder {
 
     private int _nullabilityAttributeFailedToEmit;
 
+    internal Document synthesizedCodeDocument;
+    internal readonly ConcurrentDictionary<StringText, Document> documents = [];
+
     private protected ILEmitter(
         BoundProgram program,
         string assemblySimpleName,
@@ -98,7 +101,7 @@ internal partial class ILEmitter : ModuleBuilder {
         _belteDllName = typeof(Belte.Runtime.Utilities).Assembly.Location;
 
         if (string.IsNullOrEmpty(_belteDllName))
-            _belteDllName = Path.Join(AppContext.BaseDirectory, "Belte.Runtime.dll");
+            _belteDllName = Path.Join(Compiler.GetCompilerBaseDirectory(), "Belte.Runtime.dll");
 
         _assemblies = [
             AssemblyDefinition.ReadAssembly(_belteDllName),
@@ -131,7 +134,7 @@ internal partial class ILEmitter : ModuleBuilder {
         var assemblyName = new AssemblyNameDefinition(assemblySimpleName, assemblyVersion);
 
         var assemblyResolver = new DefaultAssemblyResolver();
-        assemblyResolver.AddSearchDirectory(AppContext.BaseDirectory);
+        assemblyResolver.AddSearchDirectory(Compiler.GetCompilerBaseDirectory());
 
         var moduleParams = new ModuleParameters() {
             AssemblyResolver = assemblyResolver,
@@ -297,7 +300,7 @@ internal partial class ILEmitter : ModuleBuilder {
         var timer = _time ? Stopwatch.StartNew() : null;
 
         // This has to be done after main emit phase in case the attribute definition is in this assembly
-        EmitMetadataAttribute();
+        EmitAssemblyAttributes();
 
         if (!_compilation.options.enableOutput)
             return;
@@ -325,8 +328,11 @@ internal partial class ILEmitter : ModuleBuilder {
             if (!wrote)
                 diagnostics.Push(Error.UnableToOpenFile(dllPath));
         } else {
-            // TODO This operation is fairly expensive, anything we can do about it?
-            var wrote = IOUtilities.TryIOOperation(() => _assemblyDefinition.Write(dllPath));
+            // It would be a shame to do all of this compilation work and have the final IO operation fail,
+            // so we allow extra attempts
+            // TODO Could tune max attempts more, this is sort of arbitrary
+            // Worst case is 10 attempts = 450 ms sleep time
+            var wrote = IOUtilities.TryIOOperation(() => _assemblyDefinition.Write(dllPath), maxAttempts: 10);
 
             if (!wrote)
                 diagnostics.Push(Error.UnableToOpenFile(dllPath));
@@ -344,6 +350,11 @@ internal partial class ILEmitter : ModuleBuilder {
                 $"    Emitting time spent in assembly creation: {timer.ElapsedMilliseconds} ms"
             ));
         }
+    }
+
+    private void EmitAssemblyAttributes() {
+        EmitMetadataAttribute();
+        EmitForwardAttributes();
     }
 
     private void EmitMetadataAttribute() {
@@ -370,6 +381,99 @@ internal partial class ILEmitter : ModuleBuilder {
         );
 
         _assemblyDefinition.CustomAttributes.Add(attribute);
+    }
+
+    private void EmitForwardAttributes() {
+        var forwardAttribute = _compilation
+            .GetWellKnownType(WellKnownType.Belte_CompilerServices_ForwardAttribute);
+
+        if (forwardAttribute.IsErrorType()) {
+            _diagnostics.Push(Warning.FailedToEmitAttribute(null, forwardAttribute));
+            return;
+        }
+
+        var attributeType = Resolve(GetType(forwardAttribute, import: false));
+
+        var formatAttributeCtor = _assemblyDefinition.MainModule.ImportReference(
+            attributeType.GetConstructors().Single(c => c.Parameters.Count == 3)
+        );
+
+        var allSymbols = _compilation.GetSymbols();
+
+        foreach (Symbol symbol in allSymbols) {
+            if (symbol is NamespaceSymbol namespaceSymbol && symbol.IsFromCompilation(_compilation))
+                EmitForwardAttribute(namespaceSymbol, formatAttributeCtor);
+        }
+    }
+
+    private void EmitForwardAttribute(NamespaceSymbol namespaceSymbol, MethodReference formatAttributeCtor) {
+        var forwards = namespaceSymbol.GetForwardNamespacesOrTypes(basesBeingResolved: null);
+        var forwardAliases = namespaceSymbol.GetForwardAliases(basesBeingResolved: null);
+
+        if (forwards.Length == 0 && forwardAliases.Length == 0)
+            return;
+
+        if (namespaceSymbol.GetMembers().Length == 0) {
+            // We need to emit a dummy symbol so the PE reader sees this as an existing namespace
+            var dummyType = new TypeDefinition(
+                namespaceSymbol.ToDisplayString(SymbolDisplayFormat.NamespaceQualifiedNameFormat),
+                "<ForwardDummyType>",
+                TypeAttributes.Abstract | TypeAttributes.Sealed | TypeAttributes.NotPublic,
+                _specialTypes[SpecialType.Object]
+            );
+
+            _assemblyDefinition.MainModule.Types.Add(dummyType);
+        }
+
+        foreach (var forward in forwards) {
+            var attribute = new CustomAttribute(formatAttributeCtor);
+
+            var namespaceName = namespaceSymbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedNameFormat);
+            attribute.ConstructorArguments.Add(
+                new CustomAttributeArgument(
+                    _specialTypes[SpecialType.String],
+                    namespaceName
+                )
+            );
+
+            var kind = forward.namespaceOrType.isNamespace ? (byte)0 : (byte)1;
+            attribute.ConstructorArguments.Add(new CustomAttributeArgument(_specialTypes[SpecialType.UInt8], kind));
+
+            var target = forward.namespaceOrType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedNameFormat);
+            attribute.ConstructorArguments.Add(
+                new CustomAttributeArgument(
+                    _specialTypes[SpecialType.String],
+                    target
+                )
+            );
+
+            _assemblyDefinition.CustomAttributes.Add(attribute);
+        }
+
+        foreach (var alias in forwardAliases) {
+            var attribute = new CustomAttribute(formatAttributeCtor);
+
+            var namespaceName = namespaceSymbol.ToDisplayString(SymbolDisplayFormat.FullyQualifiedNameFormat);
+            attribute.ConstructorArguments.Add(
+                new CustomAttributeArgument(
+                    _specialTypes[SpecialType.String],
+                    namespaceName
+                )
+            );
+
+            var kind = alias.alias.target.kind == SymbolKind.Method ? (byte)3 : (byte)2;
+            attribute.ConstructorArguments.Add(new CustomAttributeArgument(_specialTypes[SpecialType.UInt8], kind));
+
+            var target = alias.alias.target.ToDisplayString(SymbolDisplayFormat.FullyQualifiedNameFormat);
+            attribute.ConstructorArguments.Add(
+                new CustomAttributeArgument(
+                    _specialTypes[SpecialType.String],
+                    $"{alias.alias.name};{target}"
+                )
+            );
+
+            _assemblyDefinition.CustomAttributes.Add(attribute);
+        }
     }
 
     private void EmitRuntimeConfig(string outputPath) {
@@ -451,7 +555,11 @@ internal partial class ILEmitter : ModuleBuilder {
         );
     }
 
-    internal TypeReference GetType(TypeSymbol type, bool byRef = false, bool import = true) {
+    internal TypeReference GetType(
+        TypeSymbol type,
+        bool byRef = false,
+        bool import = true,
+        (MethodSymbol, MethodDefinition)? genericContext = null) {
         var typeRef = GetTypeCore(type);
 
         if (!byRef) {
@@ -476,7 +584,7 @@ internal partial class ILEmitter : ModuleBuilder {
 
             if (type.specialType == SpecialType.Nullable) {
                 var underlyingType = type.GetNullableUnderlyingType();
-                var genericArgumentType = GetType(underlyingType, import: import);
+                var genericArgumentType = GetType(underlyingType, import: import, genericContext: genericContext);
 
                 if (!underlyingType.isValueType)
                     return genericArgumentType;
@@ -487,7 +595,7 @@ internal partial class ILEmitter : ModuleBuilder {
             }
 
             if (type is ArrayTypeSymbol array) {
-                var elementType = GetType(array.elementType, import: import);
+                var elementType = GetType(array.elementType, import: import, genericContext: genericContext);
 
                 if (array.rank == 1)
                     return elementType.MakeArrayType();
@@ -496,7 +604,7 @@ internal partial class ILEmitter : ModuleBuilder {
             }
 
             if (type is PointerTypeSymbol pointer) {
-                var elementType = GetType(pointer.pointedAtType, import: import);
+                var elementType = GetType(pointer.pointedAtType, import: import, genericContext: genericContext);
                 return elementType.MakePointerType();
             }
 
@@ -513,8 +621,15 @@ internal partial class ILEmitter : ModuleBuilder {
                 if (t.templateParameterKind == TemplateParameterKind.Method) {
                     var key = (MethodSymbol)type.containingSymbol.originalDefinition;
 
-                    if (!_methodTypeParameters.ContainsKey(key))
-                        TryGetPEMethodTypeParameters(key);
+                    if (!_methodTypeParameters.ContainsKey(key)) {
+                        Debug.Assert(t is PETemplateParameterSymbol);
+
+                        // TODO This approach might make TryGetPEMethodTypeParameters unnecessary altogether
+                        if (genericContext is { } context && key.Equals(context.Item1))
+                            return context.Item2.GenericParameters[t.ordinal];
+                        else
+                            TryGetPEMethodTypeParameters(key);
+                    }
 
                     var containingMethodTypeParameters = _methodTypeParameters[key];
                     return containingMethodTypeParameters[t.ordinal];
@@ -549,7 +664,7 @@ internal partial class ILEmitter : ModuleBuilder {
 
                 if (s.arity > 0) {
                     foreach (var arg in s.templateArguments)
-                        allTypeArgs.Add(GetType(arg.type.type));
+                        allTypeArgs.Add(GetType(arg.type.type, genericContext: genericContext));
                 }
             }
 
@@ -644,14 +759,7 @@ internal partial class ILEmitter : ModuleBuilder {
         var found = false;
 
         if (method.originalDefinition is PEMethodSymbol m) {
-            value = ResolveMethod(
-                (PENamedTypeSymbol)m.containingType,
-                m.metadataName,
-                m.GetParameters()
-                    .Select(p => GetType(p.type, p.refKind != RefKind.None, import: false).ToString())
-                    .ToArray()
-            );
-
+            value = ResolvePEMethod((PENamedTypeSymbol)m.containingType, m, m.GetParameters());
             found = true;
         }
 
@@ -1229,16 +1337,16 @@ internal partial class ILEmitter : ModuleBuilder {
         AddCustomAttributes(methodDefinition.CustomAttributes, method.GetAttributes());
 
         if (method.isPure)
-            AddWellKnownAttribute(methodDefinition.CustomAttributes, WellKnownType.Belte_PureAttribute);
+            AddWellKnownAttribute(methodDefinition.CustomAttributes, WellKnownType.Belte_CompilerServices_PureAttribute);
 
         if (method.isNoThrow)
-            AddWellKnownAttribute(methodDefinition.CustomAttributes, WellKnownType.Belte_NoThrowAttribute);
+            AddWellKnownAttribute(methodDefinition.CustomAttributes, WellKnownType.Belte_CompilerServices_NoThrowAttribute);
 
         if (method.isNoAlloc)
-            AddWellKnownAttribute(methodDefinition.CustomAttributes, WellKnownType.Belte_NoAllocAttribute);
+            AddWellKnownAttribute(methodDefinition.CustomAttributes, WellKnownType.Belte_CompilerServices_NoAllocAttribute);
 
         if (method.isDeclaredConst)
-            AddWellKnownAttribute(methodDefinition.CustomAttributes, WellKnownType.Belte_ConstMethodAttribute);
+            AddWellKnownAttribute(methodDefinition.CustomAttributes, WellKnownType.Belte_CompilerServices_ConstMethodAttribute);
 
         for (var i = 0; i < method.arity; i++) {
             var templateParameter = method.templateParameters[i];
@@ -1259,10 +1367,10 @@ internal partial class ILEmitter : ModuleBuilder {
             AddCustomAttributes(parameterDefinition.CustomAttributes, parameter.GetAttributes());
 
             if (parameter.isConst)
-                AddWellKnownAttribute(parameterDefinition.CustomAttributes, WellKnownType.Belte_ConstParamAttribute);
+                AddWellKnownAttribute(parameterDefinition.CustomAttributes, WellKnownType.Belte_CompilerServices_ConstParamAttribute);
 
             if (parameter.isConstExpr)
-                AddWellKnownAttribute(parameterDefinition.CustomAttributes, WellKnownType.Belte_ConstExprParamAttribute);
+                AddWellKnownAttribute(parameterDefinition.CustomAttributes, WellKnownType.Belte_CompilerServices_ConstExprParamAttribute);
 
             if (TypeNeedsNullabilityAttribute(parameter.type, parameter.location))
                 parameterDefinition.CustomAttributes.Add(CreateNullabilityAttribute(parameter.type));
@@ -1895,7 +2003,7 @@ internal partial class ILEmitter : ModuleBuilder {
 
         if ((bool)sawNonNullableReferenceType) {
             if (flag == (int)ThreeState.Unknown) {
-                var nullabilityAttribute = _compilation.GetWellKnownType(WellKnownType.Belte_NullabilityAttribute);
+                var nullabilityAttribute = _compilation.GetWellKnownType(WellKnownType.Belte_CompilerServices_NullabilityAttribute);
 
                 var val = nullabilityAttribute.IsErrorType() ? (int)ThreeState.True : (int)ThreeState.False;
 
@@ -1925,15 +2033,13 @@ internal partial class ILEmitter : ModuleBuilder {
     private CustomAttribute CreateNullabilityAttribute(TypeSymbol type) {
         Debug.Assert(Volatile.Read(ref _nullabilityAttributeFailedToEmit) == (int)ThreeState.False);
 
-        var nullabilityAttribute = _compilation.GetWellKnownType(WellKnownType.Belte_NullabilityAttribute);
+        var nullabilityAttribute = _compilation.GetWellKnownType(WellKnownType.Belte_CompilerServices_NullabilityAttribute);
 
         Debug.Assert(!nullabilityAttribute.IsErrorType());
 
         var attributeType = Resolve(GetType(nullabilityAttribute, import: false));
-
-        var attributeCtor = _assemblyDefinition.MainModule.ImportReference(
-            attributeType.GetConstructors().Single(c => c.Parameters.Count == 1)
-        );
+        var ctor = attributeType.GetConstructors().Single(c => c.Parameters.Count == 1);
+        var attributeCtor = _assemblyDefinition.MainModule.ImportReferenceThreadSafe(ctor);
 
         var attribute = new CustomAttribute(attributeCtor);
 
@@ -2371,7 +2477,7 @@ internal partial class ILEmitter : ModuleBuilder {
         cIL.Emit(OpCodes.Ldstr, ".dll");
         cIL.Emit(OpCodes.Call, ResolveMethod("System.String", "Concat", ["System.String", "System.String"]));
         cIL.Emit(OpCodes.Stloc_0);
-        cIL.Emit(OpCodes.Ldstr, AppContext.BaseDirectory);
+        cIL.Emit(OpCodes.Ldstr, Compiler.GetCompilerBaseDirectory());
         cIL.Emit(OpCodes.Ldloc_0);
         cIL.Emit(OpCodes.Call, ResolveMethod("System.IO.Path", "Combine", ["System.String", "System.String"]));
         cIL.Emit(OpCodes.Stloc_1);
@@ -2528,16 +2634,62 @@ internal partial class ILEmitter : ModuleBuilder {
         }
     }
 
-    private MethodReference ResolveMethod(PENamedTypeSymbol type, string methodName, string[] parameterTypeNames) {
+    private MethodReference ResolvePEMethod(
+        PENamedTypeSymbol type,
+        PEMethodSymbol method,
+        ImmutableArray<ParameterSymbol> parameters) {
         var foundType = ResolveType(type);
 
-        if (TryResolveMethodCore([Resolve(foundType)], methodName, parameterTypeNames, out var methodRef1))
-            return methodRef1;
+        var parameterCount = parameters.Length;
+        var concreteParameterTypeNames = new string[parameterCount];
 
-        throw new BelteInternalException($"Required method not found: {foundType.Name} {methodName} {parameterTypeNames.Length}");
+        for (var i = 0; i < parameterCount; i++) {
+            var parameter = parameters[i];
+            var parameterType = parameter.type;
+
+            if (parameterType.ContainsTemplateParameter())
+                continue;
+
+            concreteParameterTypeNames[i] = GetType(
+                parameterType,
+                parameter.refKind != RefKind.None,
+                import: false
+            ).ToString();
+        }
+
+        var methodName = method.metadataName;
+
+        if (TryResolveMethodCore(
+                [Resolve(foundType)],
+                methodName,
+                method.arity,
+                parameterCount,
+                GetParameterTypeName,
+                out var methodRef1)) {
+            return methodRef1;
+        }
+
+        throw new BelteInternalException($"Required method not found: {foundType.Name} {methodName} {parameterCount}");
+
+        string GetParameterTypeName(int i, MethodDefinition currentMethod) {
+            if (concreteParameterTypeNames[i] is { } concreteName)
+                return concreteName;
+
+            var parameter = parameters[i];
+
+            return GetType(
+                parameter.type,
+                parameter.refKind != RefKind.None,
+                import: false,
+                genericContext: (method, currentMethod)
+            ).ToString();
+        }
     }
 
-    private MethodReference ResolveMethod(string typeName, string methodName, string[] parameterTypeNames) {
+    private MethodReference ResolveMethod(
+        string typeName,
+        string methodName,
+        string[] parameterTypeNames) {
         var foundTypes = _assemblies
             .SelectMany(a => a.Modules)
             .SelectMany(m => m.Types)
@@ -2545,8 +2697,15 @@ internal partial class ILEmitter : ModuleBuilder {
             .ToArray();
 
         if (foundTypes.Length >= 1) {
-            if (TryResolveMethodCore(foundTypes, methodName, parameterTypeNames, out var methodRef1))
+            if (TryResolveMethodCore(
+                    foundTypes,
+                    methodName,
+                    arity: null,
+                    parameterTypeNames.Length,
+                    (i, _) => parameterTypeNames[i],
+                    out var methodRef1)) {
                 return methodRef1;
+            }
 
             throw new BelteInternalException($"Required method not found: {typeName} {methodName} {parameterTypeNames.Length}");
         }
@@ -2559,33 +2718,47 @@ internal partial class ILEmitter : ModuleBuilder {
             .FirstOrDefault()
                 ?? throw new BelteInternalException($"Required type not found: {typeName}");
 
-        if (TryResolveMethodCore([foundType], methodName, parameterTypeNames, out var methodRef2))
+        if (TryResolveMethodCore(
+                [foundType],
+                methodName,
+                arity: null,
+                parameterTypeNames.Length,
+                (i, _) => parameterTypeNames[i],
+                out var methodRef2)) {
             return methodRef2;
-        else
+        } else {
             throw new BelteInternalException($"Required method not found: {typeName} {methodName} {parameterTypeNames.Length}");
+        }
     }
 
     private bool TryResolveMethodCore(
         TypeDefinition[] foundTypes,
         string methodName,
-        string[] parameterTypeNames,
+        int? arity,
+        int parameterCount,
+        Func<int, MethodDefinition, string> getParameterTypeName,
         out MethodReference methodDefinition) {
         var foundType = foundTypes[0];
         var methods = foundType.Methods.Where(m => m.Name == methodName);
         methodDefinition = null;
 
         foreach (var method in methods) {
-            if (method.Parameters.Count != parameterTypeNames.Length)
+            if (method.Parameters.Count != parameterCount)
+                continue;
+
+            if (arity is { } concreteArity && method.GenericParameters.Count != concreteArity)
                 continue;
 
             var allParametersMatch = true;
 
-            for (var i = 0; i < parameterTypeNames.Length; i++) {
+            for (var i = 0; i < parameterCount; i++) {
+                var parameterTypeName = getParameterTypeName(i, method);
+
                 // ? We treat null as we don't want to check this one (used for unresolved type arguments)
-                if (parameterTypeNames[i] is null)
+                if (parameterTypeName is null)
                     continue;
 
-                if (method.Parameters[i].ParameterType.FullName != parameterTypeNames[i]) {
+                if (method.Parameters[i].ParameterType.FullName != parameterTypeName) {
                     allParametersMatch = false;
                     break;
                 }

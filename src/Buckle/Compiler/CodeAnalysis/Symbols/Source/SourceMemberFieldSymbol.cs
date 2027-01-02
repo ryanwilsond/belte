@@ -59,9 +59,7 @@ internal abstract class SourceMemberFieldSymbol : SourceFieldSymbolWithSyntaxRef
         var result = ModifierHelpers.CreateAndCheckNonTypeMemberModifiers(
             modifiers,
             isInterface,
-            (containingSymbol.IsStructType() || containingSymbol.IsFileScoped())
-                ? DeclarationModifiers.Public
-                : DeclarationModifiers.Private,
+            defaultAccess: containingSymbol.MemberDefaultAccessibility(SymbolKind.Field),
             allowedModifiers,
             firstIdentifier.location,
             diagnostics,

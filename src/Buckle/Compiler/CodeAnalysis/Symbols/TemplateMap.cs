@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Buckle.Utilities;
 using Microsoft.CodeAnalysis.PooledObjects;
 
 namespace Buckle.CodeAnalysis.Symbols;
@@ -155,8 +157,22 @@ internal class TemplateMap {
         if (element.IsSameAs(oldElement))
             return previous;
 
-        if (previous.isSZArray)
-            return ArrayTypeSymbol.CreateSZArray(element, previous.baseType);
+        if (previous.isSZArray) {
+            var interfaces = previous.Interfaces();
+            Debug.Assert(0 <= interfaces.Length && interfaces.Length <= 2);
+
+            if (interfaces.Length == 1) {
+                Debug.Assert(interfaces[0] is not null);
+                interfaces = [SubstituteNamedType(interfaces[0])];
+            } else if (interfaces.Length == 2) {
+                Debug.Assert(interfaces[0] is not null);
+                interfaces = [SubstituteNamedType(interfaces[0]), SubstituteNamedType(interfaces[1])];
+            } else if (interfaces.Length != 0) {
+                throw ExceptionUtilities.Unreachable();
+            }
+
+            return ArrayTypeSymbol.CreateSZArray(element, previous.baseType, interfaces);
+        }
 
         return ArrayTypeSymbol.CreateMDArray(
             element,
@@ -227,6 +243,36 @@ internal class TemplateMap {
             }
 
             map.Free();
+        }
+    }
+
+    internal void SubstituteConstraintMethodsDistinct(
+        ImmutableArray<MethodSymbol> original,
+        ArrayBuilder<MethodSymbol> result) {
+        if (original.Length == 0) {
+            return;
+        } else if (original.Length == 1) {
+            var method = original[0];
+            result.Add(SubstituteMethod(method));
+        } else {
+            var map = PooledDictionary<MethodSymbol, int>.GetInstance();
+
+            foreach (var method in original) {
+                var substituted = SubstituteMethod(method);
+
+                if (!map.TryGetValue(substituted, out var mergeWith)) {
+                    map.Add(substituted, result.Count);
+                    result.Add(substituted);
+                } else {
+                    result[mergeWith] = substituted;
+                }
+            }
+
+            map.Free();
+        }
+
+        MethodSymbol SubstituteMethod(MethodSymbol method) {
+            return new SubstitutedMethodSymbol(method.containingType, this, method);
         }
     }
 

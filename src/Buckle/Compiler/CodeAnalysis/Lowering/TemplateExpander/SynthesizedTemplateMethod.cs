@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
@@ -146,7 +145,7 @@ internal sealed class SynthesizedTemplateMethod : WrappedMethodSymbol, ISynthesi
 
     public sealed override Symbol associatedSymbol {
         get {
-            var underlying = originalDefinition.associatedSymbol;
+            var underlying = underlyingMethod.associatedSymbol;
             return underlying?.SymbolAsMember(containingType);
         }
     }
@@ -172,6 +171,19 @@ internal sealed class SynthesizedTemplateMethod : WrappedMethodSymbol, ISynthesi
 
     internal override bool CallsAreOmitted(SyntaxTree syntaxTree) {
         return underlyingMethod.CallsAreOmitted(syntaxTree);
+    }
+
+    internal override bool TryGetThisParameter(out ParameterSymbol thisParameter) {
+        if (!underlyingMethod.TryGetThisParameter(out var originalThisParameter)) {
+            thisParameter = null;
+            return false;
+        }
+
+        thisParameter = originalThisParameter is not null
+            ? new ThisParameterSymbol(this)
+            : null;
+
+        return true;
     }
 
     public override int GetHashCode() {

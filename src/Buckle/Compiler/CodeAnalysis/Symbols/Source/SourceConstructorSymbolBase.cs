@@ -12,7 +12,7 @@ internal abstract class SourceConstructorSymbolBase : SourceMemberMethodSymbol {
     private TypeWithAnnotations _lazyReturnType;
 
     private protected SourceConstructorSymbolBase(
-        SourceMemberContainerTypeSymbol containingType,
+        NamedTypeSymbol containingType,
         BelteSyntaxNode syntax,
         TextLocation location,
         (DeclarationModifiers declarationModifiers, Flags flags) modifiersAndFlags)
@@ -68,6 +68,10 @@ internal abstract class SourceConstructorSymbolBase : SourceMemberMethodSymbol {
     }
 
     internal sealed override ImmutableArray<ImmutableArray<TypeWithAnnotations>> GetTypeParameterConstraintTypes() {
+        return [];
+    }
+
+    internal override ImmutableArray<ImmutableArray<MethodSymbol>> GetTypeParameterConstraintMethods() {
         return [];
     }
 

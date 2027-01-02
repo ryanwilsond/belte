@@ -27,6 +27,8 @@ public interface ISymbol {
     /// </summary>
     ISymbol containingSymbol { get; }
 
+    IAssemblySymbol containingAssembly { get; }
+
     Compilation declaringCompilation { get; }
 
     bool canBeReferencedByName { get; }

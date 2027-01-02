@@ -108,6 +108,20 @@ public sealed class Compiler {
     }
 
     /// <summary>
+    /// Gets the install location of the compiler.
+    /// This should be used instead of AppContext.BaseDirectory in most cases.
+    /// </summary>
+    public static string GetCompilerBaseDirectory() {
+        var compilerDirectory = Path.GetDirectoryName(typeof(Compiler).Assembly.Location);
+
+        // Not always true, but usually true
+        // Debug.Assert(PathUtilities.PathsEqual(AppContext.BaseDirectory, compilerDirectory));
+
+        Debug.Assert(File.Exists(Path.Join(compilerDirectory, "Compiler.dll")));
+        return compilerDirectory;
+    }
+
+    /// <summary>
     /// Gets .NET library paths for a given library level.
     /// </summary>
     public static string[] ResolveLibraryLevel(int l, bool noStdLib) {
@@ -118,9 +132,10 @@ public sealed class Compiler {
         var refPackPath = DotnetReferenceResolver.ResolveNetCoreAppRefPath(tfm, out _);
 
         var references = new List<string>();
+        var compilerBaseDirectory = GetCompilerBaseDirectory();
 
         if (!noStdLib)
-            references.Add(Path.Join(AppContext.BaseDirectory, "Belte.Core.dll"));
+            references.Add(Path.Join(compilerBaseDirectory, "Belte.Core.dll"));
 
         if (l == 0 || l == 1) {
             references.Add(Path.Join(refPackPath, "System.Runtime.dll"));
@@ -130,9 +145,9 @@ public sealed class Compiler {
         }
 
         if (l >= 1) {
-            references.Add(Path.Join(AppContext.BaseDirectory, "Compiler.dll"));
-            references.Add(Path.Join(AppContext.BaseDirectory, "Diagnostics.dll"));
-            references.Add(Path.Join(AppContext.BaseDirectory, "Shared.dll"));
+            references.Add(Path.Join(compilerBaseDirectory, "Compiler.dll"));
+            references.Add(Path.Join(compilerBaseDirectory, "Diagnostics.dll"));
+            references.Add(Path.Join(compilerBaseDirectory, "Shared.dll"));
         }
 
         if (l == 1) {

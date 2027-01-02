@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Reflection;
 using System.Text;
+using System.Threading;
 using Buckle.CodeAnalysis.Binding;
 using Buckle.CodeAnalysis.Symbols;
 using Buckle.Utilities;
@@ -182,13 +183,6 @@ internal sealed partial class TemplateMetadataReader {
                 return _methodIndexes;
             }
 
-            internal TemplateMethodDecoder GetMethodDecoder(uint index) {
-                if (index >= _metadata._methodTableCount)
-                    return null;
-
-                return _metadata._methodTable[index];
-            }
-
             internal BoundExpression[] DecodeConstraints() {
                 if (_readConstraints)
                     return _constraints;
@@ -307,7 +301,8 @@ internal sealed partial class TemplateMetadataReader {
                     Debug.Assert(_reader.BaseStream.Position == _offsetAfterBaseType + 2);
                     Debug.Assert(count == _typeEntry.arity);
 
-                    _templateParameters = new TemplateParameterInfo[count];
+                    var templateParameters = ArrayBuilder<TemplateParameterInfo>.GetInstance(count);
+                    templateParameters.Count = count;
 
                     for (var i = 0; i < count; i++) {
                         var startOfParam = _reader.BaseStream.Position;
@@ -332,18 +327,26 @@ internal sealed partial class TemplateMetadataReader {
                             constraintTypes[j] = ReadTypeSymbol(kind, _reader);
                         }
 
-                        _templateParameters[i] = new TemplateParameterInfo(
+                        var constraintMethodCount = _reader.ReadUInt16();
+                        var constraintMethods = new uint[constraintMethodCount];
+
+                        for (var j = 0; j < constraintMethodCount; j++)
+                            constraintMethods[j] = _reader.ReadUInt32();
+
+                        templateParameters[i] = new TemplateParameterInfo(
                             name,
                             attributes,
                             flags,
                             underlyingType,
                             defaultValue,
                             customAttributes,
-                            constraintTypes
+                            constraintTypes,
+                            constraintMethods
                         );
                     }
 
                     _offsetAfterTemplateParameters = (uint)_reader.BaseStream.Position;
+                    Interlocked.CompareExchange(ref _templateParameters, templateParameters.ToArrayAndFree(), null);
                     _readTemplateParameters = true;
                 }
             }

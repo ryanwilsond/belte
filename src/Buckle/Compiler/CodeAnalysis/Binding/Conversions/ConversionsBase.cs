@@ -169,7 +169,7 @@ internal abstract partial class ConversionsBase {
             case TypeKind.Interface:
                 return HasImplicitConversionToInterface(source, destination);
             case TypeKind.TemplateParameter:
-                return HasImplicitReferenceTemplateParameterConversion((TemplateParameterSymbol)source, destination);
+                return HasImplicitReferenceTemplateParameterConversion(source.CastToTemplateParameter(), destination);
             case TypeKind.Array:
                 return HasImplicitConversionFromArray(source, destination);
         }
@@ -212,8 +212,27 @@ internal abstract partial class ConversionsBase {
     }
 
     private bool HasArrayConversionToInterface(ArrayTypeSymbol source, TypeSymbol destination) {
-        // TODO
-        return false;
+        if (!source.isSZArray)
+            return false;
+
+        if (!destination.IsInterfaceType())
+            return false;
+
+        if (destination.specialType == SpecialType.System_Collections_IEnumerable)
+            return true;
+
+        var destinationAgg = (NamedTypeSymbol)destination;
+
+        if (destinationAgg.AllTemplateArgumentsCount() != 1)
+            return false;
+
+        if (!destinationAgg.IsPossibleArrayGenericInterface())
+            return false;
+
+        var elementType = source.elementTypeWithAnnotations;
+        var argument0 = destinationAgg.templateArguments[0].type;
+
+        return HasIdentityOrImplicitReferenceConversion(elementType.type, argument0.type);
     }
 
     private bool HasImplicitReferenceTemplateParameterConversion(
@@ -706,7 +725,7 @@ internal abstract partial class ConversionsBase {
 
     internal bool HasBoxingConversion(TypeSymbol source, TypeSymbol destination) {
         if ((source.typeKind == TypeKind.TemplateParameter) &&
-            HasImplicitBoxingTemplateParameterConversion((TemplateParameterSymbol)source, destination)) {
+            HasImplicitBoxingTemplateParameterConversion(source.CastToTemplateParameter(), destination)) {
             return true;
         }
 
@@ -1244,11 +1263,10 @@ internal abstract partial class ConversionsBase {
         var haveInterfaces = false;
 
         foreach ((var declaringType, var constrainedToTypeOpt) in d) {
-            if (declaringType.isInterface) {
+            if (declaringType.isInterface)
                 haveInterfaces = true;
-            } else {
+            else
                 AddCandidatesFromType(null, declaringType, sourceExpression, source, target, isChecked, u);
-            }
         }
 
         if (u.Count == 0 && haveInterfaces) {
@@ -1947,6 +1965,9 @@ internal abstract partial class ConversionsBase {
         if (type is TemplateParameterSymbol typeParameter) {
             var effectiveBaseClass = typeParameter.effectiveBaseClass;
             AddFromClassOrStruct(result, excludeExisting, effectiveBaseClass, includeBaseTypes);
+
+            if (typeParameter.isCompileTimeType)
+                AddFromClassOrStruct(result, excludeExisting, typeParameter, includeBaseTypes: false);
         } else {
             AddFromClassOrStruct(result, excludeExisting, type, includeBaseTypes);
         }
@@ -1958,9 +1979,17 @@ internal abstract partial class ConversionsBase {
             bool includeBaseTypes) {
             if (type.IsClassType() || type.IsStructType()) {
                 var namedType = (NamedTypeSymbol)type;
-                if (!excludeExisting || !HasIdentityConversionToAny(namedType, result)) {
+
+                if (!excludeExisting || !HasIdentityConversionToAny(namedType, result))
                     result.Add((namedType, null));
-                }
+            }
+
+            if (type.IsTemplateParameter()) {
+                var proxy = type as NamedTypeTemplateParameterProxy ??
+                    new NamedTypeTemplateParameterProxy((TemplateParameterSymbol)type);
+
+                if (!excludeExisting || !HasIdentityConversionToAny(proxy, result))
+                    result.Add((proxy, null));
             }
 
             if (!includeBaseTypes)

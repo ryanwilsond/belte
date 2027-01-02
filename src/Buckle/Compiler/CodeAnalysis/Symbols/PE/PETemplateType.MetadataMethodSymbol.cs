@@ -17,11 +17,12 @@ internal sealed partial class PETemplateType {
         private readonly TemplateMethodDecoder _decoder;
         private readonly string _name;
         private readonly ushort _arity;
-        private readonly PETemplateType _containingType;
+        private readonly NamedTypeSymbol _containingType;
         private readonly TemplateMetadataWriter.ReturnFlags _returnFlags;
         private readonly TypeWithAnnotations _returnType;
         private readonly MethodAttributes _flags;
         private readonly TemplateMetadataWriter.MethodFlags _additionalFlags;
+        private readonly CallingConvention _callingConvention;
 
         private Symbol _associatedSymbol;
         private ImmutableArray<AttributeData> _lazyAttributes;
@@ -41,7 +42,8 @@ internal sealed partial class PETemplateType {
 
         private readonly MethodSymbol _methodToLink;
 
-        internal MetadataMethodSymbol(PETemplateType containingType, TemplateMethodDecoder decoder) {
+        internal MetadataMethodSymbol(NamedTypeSymbol containingType, TemplateMethodDecoder decoder) {
+            Debug.Assert(containingType is PETemplateType or NamedTypeTemplateParameterProxy);
             decoder.SetEnclosingContext(this);
             _containingType = containingType;
             _decoder = decoder;
@@ -50,11 +52,12 @@ internal sealed partial class PETemplateType {
             _flags = decoder.GetFlags();
             _arity = decoder.GetArity();
             _additionalFlags = decoder.GetAdditionalFlags();
+            _callingConvention = decoder.GetCallingConvention();
             _returnType = new TypeWithAnnotations(decoder.GetReturnType());
         }
 
         internal MetadataMethodSymbol(
-            PETemplateType containingType,
+            NamedTypeSymbol containingType,
             TemplateMethodDecoder decoder,
             TypeSymbol typeToLink)
             : this(containingType, decoder) {
@@ -150,7 +153,8 @@ internal sealed partial class PETemplateType {
         internal MethodAttributes flags => (MethodAttributes)_flags;
 
         internal override ImmutableArray<TextLocation> locations
-            => _containingType.containingPEModule.metadataLocation.Cast<MetadataLocation, TextLocation>();
+            => ((PEModuleSymbol)_containingType.containingModule)
+                .metadataLocation.Cast<MetadataLocation, TextLocation>();
 
         internal override ImmutableArray<SyntaxReference> declaringSyntaxReferences => [];
 
@@ -187,8 +191,7 @@ internal sealed partial class PETemplateType {
 
         internal override bool hidesBaseMethodsByName => !HasFlag(MethodAttributes.HideBySig);
 
-        // TODO TODO
-        internal override CallingConvention callingConvention => CallingConvention.Default;
+        internal override CallingConvention callingConvention => _callingConvention;
 
         private bool _isFinalizer => methodKind == MethodKind.Finalizer;
 
